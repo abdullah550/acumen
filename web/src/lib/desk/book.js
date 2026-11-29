@@ -52,6 +52,21 @@ export function normaliseLot(l) {
   return { id: l.id || uid(), sym, qty, cost, date, stop: Number.isFinite(stop) && stop > 0 ? stop : null, note: l.note ? String(l.note).slice(0, 80) : '' };
 }
 
+/* How one pasted row is divided: tabs, semicolons, commas right after the symbol, otherwise spaces (so "OGDC 500 1,050.25" keeps its thousands comma). */
+const delimOf = line => (line.includes('\t') ? '\t' : line.includes(';') ? ';' : /^[^\s,]+\s*,/.test(line) ? ',' : null);
+
+/* Split a row at the delimiter, but not inside double quotes, so a cost exported as "1,050.25" stays one field. */
+function splitRow(line, delim) {
+  if (!delim) return line.split(/\s+/).map(x => x.replace(/^"|"$/g, ''));
+  const out = []; let cur = ''; let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { if (quoted && line[i + 1] === '"') { cur += '"'; i++; } else quoted = !quoted; } else if (c === delim && !quoted) { out.push(cur); cur = ''; } else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
 /* Pasted rows from a broker statement or a spreadsheet: symbol, quantity, average cost, optional date and note. Commas, tabs, semicolons or spaces. */
 export function parseHoldings(text) {
   const lots = []; const errors = [];
@@ -60,9 +75,11 @@ export function parseHoldings(text) {
   lines.forEach((raw, i) => {
     const line = raw.trim();
     if (!line || line.startsWith('#')) return;
-    const delim = line.includes('\t') ? '\t' : line.includes(';') ? ';' : line.includes(',') ? ',' : null;
-    const f = (delim ? line.split(delim) : line.split(/\s+/)).map(x => x.trim().replace(/^"|"$/g, ''));
-    if (first) { first = false; if (f.length > 1 && !Number.isFinite(num(f[1]))) return; } // a header row
+    const f = splitRow(line, delimOf(line)).map(x => x.trim());
+    if (first) { // a header row names its columns and has no number among them
+      first = false;
+      if (f.length > 1 && !Number.isFinite(num(f[1])) && (/^(symbol|ticker|scrip|script|stock|share|company|name|code|instrument)/i.test(f[0]) || !f.slice(1).some(x => Number.isFinite(num(x))))) return;
+    }
     try { lots.push(normaliseLot({ sym: f[0], qty: f[1], cost: f[2], date: f[3], note: f.slice(4).join(' ') })); } catch (e) { errors.push({ line: i + 1, text: line.slice(0, 60), why: e.message }); }
   });
   return { lots, errors };
@@ -136,7 +153,7 @@ export const Book = {
     for (const e of m.log) if (!e.resolved && !seen.has(e.key)) { e.resolved = now; changed = true; }
     if (m.log.length > 300) { m.log = [...m.log.filter(e => !e.resolved), ...m.log.filter(e => e.resolved).slice(-(300 - m.log.filter(e => !e.resolved).length))]; changed = true; }
     if (changed) save();
-    return new Map([...active].map(([k, e]) => [k, e.first]));
+    return new Map(m.log.filter(e => !e.resolved).map(e => [e.key, e.first]));
   },
   mute(key, until) { const m = load(); m.muted[key] = until; touch(); },
   unmute(key) { const m = load(); delete m.muted[key]; touch(); },
