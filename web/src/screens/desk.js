@@ -1,0 +1,74 @@
+import { h, replace } from '../lib/dom.js';
+import * as F from '../lib/fmt.js';
+import { D } from '../lib/data.js';
+import { replaceQuery } from '../lib/router.js';
+import { chip, tabs, empty } from '../ui/kit.js';
+import { pageHead, errorBlock } from './common.js';
+import { makeCtx } from '../ui/desk/ctx.js';
+import { onboarding, holdingsTab } from '../ui/desk/holdings.js';
+import { overviewTab } from '../ui/desk/overview.js';
+import { stressTab } from '../ui/desk/stress.js';
+import { limitsTab } from '../ui/desk/limits.js';
+import { radarTab } from '../ui/desk/radar.js';
+import * as A from '../lib/desk/radar.js';
+
+/* The Risk Desk: Acumen's version of what a professional risk platform does for a portfolio, for a PSX share investor. The person's holdings live in this
+   browser only. The risk model (risk.json) is built by the data refresh; everything else is computed here from the two. */
+
+const SUB = 'How risky is your portfolio, what would a crash do to it, are you inside your own limits, and what needs a look today. Your holdings stay in this browser.';
+const TABS = { overview: overviewTab, holdings: holdingsTab, stress: stressTab, limits: limitsTab, radar: radarTab };
+
+export default async function render(route) {
+  if (!(D.meta && D.meta.files && D.meta.files.risk)) {
+    return { el: h('div', { class: 'stack loose' }, pageHead('Risk Desk', SUB), empty('Not in this data yet', 'The next data refresh adds the Risk Desk. Reload the app once it has run.', 'info')) };
+  }
+  let R;
+  try { R = await D.get('risk'); } catch (e) { return { el: errorBlock(e) }; }
+  if (!R.ready) return { el: h('div', { class: 'stack loose' }, pageHead('Risk Desk', SUB), empty('Not enough history yet', R.note || 'The risk model needs more price history.', 'info')) };
+  const ins = await D.get('instruments').catch(() => null);
+  await D.get('prices').catch(() => null);
+  const ctx = makeCtx(R, (ins && ins.rows) || []);
+  const B = ctx.Book;
+  const q = (route && route.query) || {};
+  let cur = TABS[q.t] ? q.t : 'overview';
+
+  const root = h('div', { class: 'stack loose dk-page' });
+  const tabsHost = h('div');
+  const host = h('div', { class: 'stack' });
+  const ui = {
+    state: {},
+    redraw() { draw(); },
+    go(tab) { if (!TABS[tab]) return; cur = tab; replaceQuery({ t: tab === 'overview' ? null : tab }); draw(); window.scrollTo(0, 0); },
+  };
+  const isEmpty = () => !B.lots().length && !B.cash();
+
+  function draw() {
+    ctx.invalidate();
+    try {
+      if (isEmpty()) { replace(tabsHost); replace(host, onboarding(ctx, ui)); return; }
+      const c = ctx.calc();
+      const nBreach = c.compliance.summary.breach; const dg = A.digest(c.alerts);
+      const items = [{ value: 'overview', label: 'Overview' }, { value: 'holdings', label: 'Holdings' }, { value: 'stress', label: 'Stress tests' }, { value: 'limits', label: nBreach ? `Limits (${nBreach} over)` : 'Limits' }, { value: 'radar', label: dg.alert + dg.watch ? `Risk Radar (${dg.alert + dg.watch})` : 'Risk Radar' }];
+      replace(tabsHost, tabs(items, cur, v => ui.go(v)));
+      replace(host, TABS[cur](ctx, ui));
+    } catch (e) { replace(host, errorBlock(e, draw)); }
+  }
+
+  const asof = R.asof ? chip(F.isNum(F.daysOld(R.asof)) && F.daysOld(R.asof) > 4 ? `Prices are ${F.daysOld(R.asof)} days old` : `Prices of ${F.date(R.asof, { year: false })}`, F.isNum(F.daysOld(R.asof)) && F.daysOld(R.asof) > 4 ? 'warn' : 'outline', { icon: 'clock', title: 'The risk model and the closing prices end on this date; live prices are laid over them when they are on' }) : null;
+  root.append(pageHead('Risk Desk', SUB, asof), tabsHost, host,
+    h('p', { class: 'fineprint' }, 'Model estimates from past prices, for research, not investment advice. Your holdings, limits and alerts are kept only in this browser and are never sent anywhere. Nothing here is connected to a brokerage account.'));
+  draw();
+
+  // Live prices arrive about every minute: redraw when a held share moved, but never while the person is typing in the page.
+  let timer = null;
+  const onLive = ev => {
+    if (!root.isConnected) return;
+    const ids = (ev.detail && ev.detail.ids) || [];
+    const held = new Set(ctx.calc().pf.positions.map(p => p.id));
+    if (!ids.some(id => held.has(id))) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => { const a = document.activeElement; if (a && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; draw(); }, 600);
+  };
+  window.addEventListener('acumen:live', onLive);
+  return { el: root, redraw: draw, destroy: () => { window.removeEventListener('acumen:live', onLive); clearTimeout(timer); } };
+}
