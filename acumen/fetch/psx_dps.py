@@ -131,6 +131,104 @@ def parse_day(html: str) -> list[dict[str, Any]]:
     return rows if len(rows) >= MIN_ROWS_FOR_TRADING_DAY else []
 
 
+_DATE_FORMATS = ("%Y-%m-%d", "%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y", "%d-%b-%Y", "%d-%B-%Y", "%d/%m/%Y", "%d-%m-%Y")
+_TIME_RX = re.compile(r"(\d{1,2})[:.](\d{2})(?::\d{2})?\s*([AaPp][Mm])?")
+_DOC_RX = re.compile(r"/download/document/(\d+)")
+
+
+def _announcement_date(td: Any) -> str | None:
+    """The date of an announcement row as ``YYYY-MM-DD``: from the cell's ``data-order`` (an epoch or an ISO date) or else from its text."""
+    order = td.get("data-order")
+    if order is not None:
+        text = str(order).strip()
+        try:
+            n = float(text)
+        except ValueError:
+            n = None
+        if n is not None and n > 1e8:  # seconds (or milliseconds) since 1970
+            return epoch_to_date(n / 1000.0 if n > 1e11 else n).date().isoformat()
+        for fmt in _DATE_FORMATS:
+            try:
+                return dt.datetime.strptime(text[:10] if fmt == "%Y-%m-%d" else text, fmt).date().isoformat()
+            except ValueError:
+                continue
+    text = td.get_text(" ", strip=True)
+    for fmt in _DATE_FORMATS:
+        try:
+            return dt.datetime.strptime(text, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def _announcement_time(text: str) -> str | None:
+    m = _TIME_RX.search(text or "")
+    if not m:
+        return None
+    hour, minute, ampm = int(m.group(1)), int(m.group(2)), (m.group(3) or "").lower()
+    if ampm == "pm" and hour < 12:
+        hour += 12
+    elif ampm == "am" and hour == 12:
+        hour = 0
+    return f"{hour:02d}:{minute:02d}" if hour < 24 and minute < 60 else None
+
+
+def _annc_key(th: Any) -> str:
+    """The column of an announcements table: date, time, symbol, name or title (the market tables' alias list reads a date as a time)."""
+    text = re.sub(r"[^a-z]", "", str(th.get("data-name") or th.get_text(" ", strip=True)).lower())
+    for key, words in (("date", ("date",)), ("time", ("time",)), ("symbol", ("symbol", "code", "ticker", "scrip")), ("name", ("name", "company")), ("title", ("title", "subject", "headline", "announcement", "description"))):
+        if any(text.startswith(w) for w in words):
+            return key
+    return text
+
+
+def parse_announcements(html: str) -> list[dict[str, Any]]:
+    """Rows of ``POST /announcements`` as ``{date, time, symbol, name, title, doc}``; a row without a symbol (a regulator notice) is skipped.
+
+    ``date`` is ``YYYY-MM-DD``, ``time`` is ``HH:MM`` (or ``None``) and ``doc`` is the number of the PDF behind the row (or ``None``). Raises
+    :class:`ParseError` when the table has rows and none of them can be read, since that means the portal changed its layout. A page
+    with no table at all, or an empty one, is a period without announcements: ``[]``.
+    """
+    soup = BeautifulSoup(html, "lxml")
+    table = soup.find("table")
+    if table is None:
+        return []
+    head = table.find("thead")
+    keys = [_annc_key(th) for th in head.find_all("th")] if head else []
+    body = table.find("tbody")
+    trs = body.find_all("tr") if body else table.find_all("tr")[1:]
+    seen_rows = 0
+    out: list[dict[str, Any]] = []
+    for tr in trs:
+        tds = tr.find_all("td", recursive=False)
+        if len(tds) < 3:
+            continue
+        seen_rows += 1
+        cells: dict[str, Any] = {}
+        for i, td in enumerate(tds):
+            key = keys[i] if i < len(keys) else ("date", "time", "symbol", "name", "title")[i] if i < 5 else f"c{i}"
+            cells.setdefault(key, td)
+        sym = cells["symbol"].get_text(" ", strip=True).upper() if "symbol" in cells else ""
+        date = _announcement_date(cells["date"]) if "date" in cells else None
+        title_td = cells.get("title")
+        title = " ".join(title_td.get_text(" ", strip=True).split()) if title_td is not None else ""
+        if not (SYMBOL_RX.match(sym) and date and title):
+            continue
+        doc = None
+        for a in tr.find_all("a", href=True):
+            m = _DOC_RX.search(a["href"])
+            if m:
+                doc = m.group(1)
+                break
+        out.append({
+            "date": date, "time": _announcement_time(cells["time"].get_text(" ", strip=True)) if "time" in cells else None,
+            "symbol": sym, "name": " ".join(cells["name"].get_text(" ", strip=True).split()) if "name" in cells else "", "title": title, "doc": doc,
+        })
+    if seen_rows and not out:
+        raise ParseError(f"{seen_rows} announcement rows came back and none could be read (columns: {', '.join(keys) or 'none named'})")
+    return out
+
+
 def parse_indices(html: str) -> dict[str, dict[str, float | None]]:
     """``{code: {current, high, low, change, pct}}`` from ``/indices``."""
     soup = BeautifulSoup(html, "lxml")
@@ -304,6 +402,11 @@ class Dps:
         """Every symbol's session for ``day``; ``[]`` for a weekend or public holiday."""
         html = self._call("POST", "/historical", data={"date": day.isoformat()}).text
         return parse_day(html)
+
+    def announcements(self, date_from: dt.date, date_to: dt.date, *, kind: str = "C", symbol: str = "", count: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+        """One page of announcements (``kind`` C = companies) dated ``date_from`` to ``date_to``, newest first as the portal returns them."""
+        body = {"type": kind, "symbol": symbol, "query": "", "count": count, "offset": offset, "date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "page": "annc"}
+        return parse_announcements(self._call("POST", "/announcements", data=body).text)
 
     def eod(self, symbol: str) -> pd.DataFrame:
         payload = self._call("GET", f"/timeseries/eod/{symbol}").json()

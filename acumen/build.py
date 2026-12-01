@@ -14,6 +14,7 @@ import pandas as pd
 
 from . import __version__
 from . import desk as dk
+from .desk import events as dk_events
 from .analysis import bargains as bg
 from .analysis import bargains_record as br
 from .analysis import flows as fl
@@ -374,10 +375,12 @@ def run(
             r_ = s.row
             desk_rows.append({"id": s.id, "sym": s.sym, "name": s.name, "sector": s.sector, "adv": r_.get("adv"), "px": r_.get("px"), "mcap": f_.get("mcap") or r_.get("mcap"),
                               "ff": f_.get("free_float_pct"), "pe": r_.get("pe"), "pb": r_.get("pb"), "dy": r_.get("dy"), "roe": r_.get("roe")})
-        desk = dk.build(cfg.get_path, bars=bars_all, rows=desk_rows, bench=benches["psx"][0], usdpkr=fx_bars["FX:USDPKR"]["close"] if "FX:USDPKR" in fx_bars else None, now_iso=now_iso)
+        events = dk_events.build(data["psx"].extras.get("events"), {r["sym"] for r in desk_rows}, now_iso[:10])
+        desk = dk.build(cfg.get_path, bars=bars_all, rows=desk_rows, bench=benches["psx"][0], usdpkr=fx_bars["FX:USDPKR"]["close"] if "FX:USDPKR" in fx_bars else None, now_iso=now_iso, events=events)
         if desk.get("ready"):
             q = desk["model"]["quality"]
             log(f"  risk desk: {desk['model']['n_shares']} shares, {desk['model']['n_factors']} factors, median R2 {q['median_r2']}, model/realised vol {q['model_vs_realised_vol']}")
+            log(f"  risk desk: {len(events['items'])} company events for the Radar" + (f", announcements to {events['asof']}" if events["asof"] else ", none fetched yet"))
         else:
             log(f"  risk desk: not built ({desk.get('note')})")
     actionable = [i for i in ideas if i["actionable"]]

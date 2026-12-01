@@ -34,6 +34,7 @@ from .fx import fetch_fx
 from .http import Client
 from .macro import fetch_macro
 from .psx import fetch_psx
+from .psx_events import fetch_events
 
 # Run order: quick markets first, the slow and politely paced portal last.
 RUN_ORDER = ("fx", "crypto", "psx")
@@ -134,6 +135,22 @@ def _attach_macro(md: MarketData, cfg: Config, store: HistoryStore, http: Client
         md.extras["notes"] = [*md.extras.get("notes", []), *notes]
 
 
+def _attach_events(md: MarketData, cfg: Config, store: HistoryStore, http: Client, log: Log, now: dt.datetime) -> None:
+    """Company announcements travel with the PSX data (``md.extras["events"]``) for the Risk Desk's Radar. They are context, never a reason to lose the prices."""
+    offline = isinstance(getattr(http, "session", None), _NoNetwork)  # `build` works from stored data only: use the saved copy, say nothing
+    try:
+        events, statuses = fetch_events(cfg, store, http, log=log, now=now, network=not offline and bool(md.instruments))
+    except StoreLocked:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log(f"  psx events: stopped unexpectedly ({_problem(exc)})")
+        _trace(exc, log)
+        md.status.append(status("psx_events", False, f"stopped unexpectedly ({_problem(exc)})", now=now))
+        return
+    md.extras["events"] = events
+    md.status.extend(statuses)
+
+
 def summarise(md: MarketData) -> str:
     bad = [s.source for s in md.status if not s.ok]
     n_bars = sum(len(b) for b in md.bars.values())
@@ -162,6 +179,8 @@ def fetch_all(
         md = _guarded(market, FETCHERS[market], cfg, store, http, log, now)
         if market == "fx":
             _attach_macro(md, cfg, store, http, log, now)
+        if market == "psx":
+            _attach_events(md, cfg, store, http, log, now)
         got[market] = md
         log(f"  {market}: {summarise(md)} in {time.time() - started:.0f}s")
     return {m: got[m] for m in MARKETS if m in got}

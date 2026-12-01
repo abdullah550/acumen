@@ -1,0 +1,27 @@
+# ONE-OFF: runs scripts/probe_events.py against the real PSX portal and keeps the output on the `report-probe` branch. Removed after use.
+name: Probe announcements
+on:
+  push:
+    branches: ["probe/events"]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ACUMEN_CONTACT: ${{ vars.ACUMEN_CONTACT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Ask the portal
+        shell: bash
+        run: python scripts/probe_events.py 2>&1 | tee probe.txt
+      - name: Keep the output
+        if: always()
+        run: bash scripts/keep_report.sh report-probe probe.txt 1500
