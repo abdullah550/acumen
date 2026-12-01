@@ -91,7 +91,7 @@ function eventsSection(ctx, c) {
   const KIND = { results: 'Results', board: 'Board meeting', dividend: 'Dividend', bonus: 'Bonus shares', rights: 'Right shares' };
   return h('section', { class: 'stack' }, sectionTitle('Company events for what you hold', R.events_asof ? chip(`Announcements to ${F.date(R.events_asof, { year: true })}`, 'outline') : null, 'Results, board meetings and dividends announced on the Pakistan Stock Exchange.'),
     card({ flush: ev.length > 0, body: ev.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Date'), h('th', { scope: 'col' }, 'Share'), h('th', { scope: 'col' }, 'Event'), h('th', { scope: 'col' }, 'Announcement'))),
-      h('tbody', null, ...ev.slice(0, 25).map(e => h('tr', null, h('td', null, F.date(e.date, { year: true })), h('td', null, h('b', { class: 'sym' }, e.sym)), h('td', null, KIND[e.kind] || e.kind), h('td', { class: 'wrap muted' }, e.title || '')))))))
+      h('tbody', null, ...ev.slice(0, 25).map(e => h('tr', null, h('td', null, F.date(e.date, { year: true })), h('td', null, h('b', { class: 'sym' }, e.sym)), h('td', null, KIND[e.kind] || e.kind), h('td', { class: 'wrap muted' }, e.title || ''))))))
       : R.events_asof ? noteLine('No announcements for your holdings in the period covered.') : noteLine('Company announcements are not in this data yet. Until they are, the radar cannot warn you about results or board meetings; check the PSX website for them.') }));
 }
 

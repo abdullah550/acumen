@@ -104,7 +104,7 @@ export function holdingsTab(ctx, ui) {
       h('td', { class: 'r' }, pkr(p.value)),
       h('td', { class: 'r' }, pc(p.w * 100)),
       h('td', { class: 'r' }, p.pl == null ? dash() : h('div', { class: 'dk-pl' }, chgSpan(p.pl, 0, { text: F.num(p.pl, 0, { sign: true }) }), h('span', { class: 'muted' }, spc(p.plPct)))),
-      h('td', { class: 'r' }, Number.isFinite(d) ? F.num(d, d < 10 ? 1 : 0) : dash()),
+      h('td', { class: 'r' }, Number.isFinite(d) ? (d < 0.1 ? '<0.1' : F.num(d, d < 10 ? 1 : 0)) : dash()),
       h('td', { class: 'r' }, h('button', { class: 'icon-btn', type: 'button', title: `Edit ${p.sym}`, 'aria-label': `Edit ${p.sym}`, onclick: () => editLots(ctx, ui, p.sym) }, icon('edit'))));
   });
   const table = h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },

@@ -22,6 +22,7 @@ export function ruleText(r, which = 'value') {
   const v = which === 'limit' ? r.limit : r.value;
   if (!F.isNum(v) || v >= 1e8 && r.unit === ' days') return F.NA;
   if (r.id === 'min_positions') return F.int(v);
+  if (r.unit === ' days' && v < 0.1) return 'under a day';
   if (r.id === 'max_beta') return F.num(v, 2);
   return fmtRule(v, r.unit);
 }

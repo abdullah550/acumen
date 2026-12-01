@@ -97,7 +97,7 @@ function reverseSection(ctx, st) {
     const line = (title, val, text, extra) => h('div', { class: 'dk-rv' }, h('div', { class: 'ic-l' }, title), h('div', { class: 'dk-rv-v' }, val), h('div', { class: 'fs-xs muted' }, text), extra || null);
     replace(out, h('div', { class: 'grid c3' },
       line('The market falls', rv.market != null ? spc(rv.market, 1) : F.NA, rv.market != null ? (rv.marketVsWorst != null ? `${F.num(rv.marketVsWorst, 1)}× the worst month on record (${spc(w21)})` : 'on its own') : 'This portfolio does not lose when the market falls.'),
-      line('The rupee weakens', rv.fx != null ? spc(rv.fx, 0) : F.NA, rv.fx != null ? 'USD/PKR, on its own' : 'A weaker rupee does not hurt this portfolio (many exporters gain).'),
+      line('The rupee weakens', rv.fx != null ? spc(rv.fx, 0) : F.NA, rv.fx != null ? (rv.fxVsWorst != null ? `USD/PKR on its own: ${F.num(rv.fxVsWorst, 1)}× the sharpest rupee fall on record (${spc(rv.fxWorst, 0)})` : 'USD/PKR, on its own') : 'A weaker rupee does not hurt this portfolio (many exporters gain).'),
       line('The policy rate rises', rv.rate != null ? F.num(rv.rate, 1, { sign: true }) + ' pts' : F.NA, rv.rate != null ? 'with the assumptions set in the configuration' : 'A higher rate does not hurt this portfolio on those assumptions.')));
   };
   const inp = numberInput({ value: st.loss, min: 1, max: 90, ariaLabel: 'Loss in percent', width: '90px', onChange: v => { st.loss = v == null ? 10 : v; inp.value = String(st.loss); paint(); } });
@@ -123,7 +123,7 @@ function liquiditySection(ctx, ui, st) {
         noteLine(`Dealing costs: a round trip costs about ${cost}% of what you trade, so selling everything would cost roughly ${pkr(pf.invested * cost / 200)} (the sell half of a round trip).`)) }),
       card({ title: 'Slowest holdings to sell', flush: true, body: h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, TH('Share'), TH('Value', 'r'), TH('Daily capacity', 'r', 'The value you could sell in a day at your share of its trading'), TH('Days', 'r'))),
-        h('tbody', null, ...slow.map(r => h('tr', null, h('td', null, h('b', { class: 'sym' }, r.sym)), h('td', { class: 'r' }, pkr(r.value)), h('td', { class: 'r' }, pkr(r.perDay)), h('td', { class: 'r' }, Number.isFinite(r.days) ? h('b', null, F.num(r.days, r.days < 10 ? 1 : 0)) : 'no trading'))))))) }))));
+        h('tbody', null, ...slow.map(r => h('tr', null, h('td', null, h('b', { class: 'sym' }, r.sym)), h('td', { class: 'r' }, pkr(r.value)), h('td', { class: 'r' }, pkr(r.perDay)), h('td', { class: 'r' }, Number.isFinite(r.days) ? h('b', null, r.days < 0.1 ? '<0.1' : F.num(r.days, r.days < 10 ? 1 : 0)) : 'no trading')))))) })));
   };
   const partSel = seg(PARTS.map(p => ({ value: p, label: `${p}%` })), part(), v => { ctx.Book.setSetting('participation', v); ctx.invalidate(); paint(); }, { sm: true, label: 'Share of daily trading' });
   const volSel = seg(CRISIS, st.vol, v => { st.vol = v; paint(); }, { sm: true, label: 'Volume in a crisis' });

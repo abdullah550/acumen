@@ -163,11 +163,12 @@ export const Book = {
     if (!obj || obj.app !== 'acumen' || obj.kind !== 'desk-data') throw new Error('Not an Acumen Risk Desk file');
     const m = load();
     const lots = (obj.lots || []).map(normaliseLot);
-    if (replace) { m.lots = lots; m.cash = Number(obj.cash) > 0 ? Number(obj.cash) : 0; } else { const have = new Set(m.lots.map(l => l.id)); for (const l of lots) if (!have.has(l.id)) m.lots.push(l); if (!(m.cash > 0) && Number(obj.cash) > 0) m.cash = Number(obj.cash); }
+    let added = lots.length;
+    if (replace) { m.lots = lots; m.cash = Number(obj.cash) > 0 ? Number(obj.cash) : 0; } else { added = 0; const have = new Set(m.lots.map(l => l.id)); for (const l of lots) if (!have.has(l.id)) { m.lots.push(l); added++; } if (!(m.cash > 0) && Number(obj.cash) > 0) m.cash = Number(obj.cash); }
     if (obj.rules && typeof obj.rules === 'object') m.rules = { limits: { ...m.rules.limits, ...(obj.rules.limits || {}) }, off: { ...m.rules.off, ...(obj.rules.off || {}) }, blocked: [...new Set([...(m.rules.blocked || []), ...((obj.rules.blocked) || [])])] };
     if (Array.isArray(obj.levels)) { const have = new Set(m.levels.map(l => l.id)); for (const l of obj.levels) if (l && l.id && !have.has(l.id)) m.levels.push(l); }
     touch();
-    return lots.length;
+    return added;
   },
   exportCsv() {
     const q = v => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);

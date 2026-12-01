@@ -58,7 +58,8 @@ test('the book keeps lots, cash, limits and levels, survives a reload and round-
   assert.equal(dump.kind, 'desk-data'); assert.ok(!('log' in dump));
   Book.reset(); assert.equal(Book.lots().length, 0);
   assert.equal(Book.importData(dump), 2); assert.equal(Book.lots().length, 2);
-  assert.equal(Book.importData(dump), 2); assert.equal(Book.lots().length, 2, 'importing the same file twice adds nothing');
+  assert.equal(Book.importData(dump), 0, 'importing the same file twice adds nothing'); assert.equal(Book.lots().length, 2);
+  assert.equal(Book.importData(dump, { replace: true }), 2); assert.equal(Book.lots().length, 2);
   assert.equal(Book.levels().length, 1); Book.muteLevel(lv.id, true); assert.ok(Book.levels()[0].muted);
   assert.throws(() => Book.importData({ app: 'other' }));
   assert.match(Book.exportCsv(), /^symbol,quantity,average_cost,date,note\nOGDC,200,120,,\n/);

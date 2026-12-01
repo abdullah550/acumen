@@ -99,7 +99,12 @@ test('reverse stress finds the shock that costs exactly the loss asked for', () 
   near(back.pct, -15, 1e-9);
   const backFx = rv.fx == null ? null : E.stressTest(model, pf, { mkt: null, fx: rv.fx, rate: 0 });
   if (backFx) near(backFx.pct, -15, 1e-9);
-  near(rv.marketVsWorst, rv.market / 20, 1e-9);
+  near(rv.marketVsWorst, Math.abs(rv.market) / 20, 1e-9);
+  assert.ok(rv.marketVsWorst > 0, 'a ratio of sizes, never negative');
+  assert.equal(rv.fxVsWorst, null, 'no rupee episode in the fixture to compare with');
+  const withFx = E.indexModel({ ...R, scen: { ...R.scen, replays: [{ id: 'fx21-1', kind: 'fx', days: 21, from: '2023-01-09', to: '2023-02-06', mkt: 0.5, fx: 20, sec: {} }] } });
+  const rv2 = E.reverseStress(withFx, E.buildPortfolio(lots, 100000, withFx), 15);
+  if (rv2.fx != null) near(rv2.fxVsWorst, rv2.fx / 20, 1e-9);
 });
 
 test('days to sell follow value over the share of daily trading, and the buckets only grow', () => {

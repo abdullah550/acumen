@@ -104,12 +104,12 @@ function positionsCard(ctx, c, risk) {
       h('td', null, h('div', { class: 'scr-id' }, h('a', { class: 'sym', ...linkProps('/i/' + p.id) }, p.sym), h('div', { class: 'nm', title: p.name }, p.name))),
       h('td', { class: 'r' }, h('div', { class: 'dk-cell' }, bar(p.w, maxW, p.w * 100 > rules.limits.max_position_pct ? 'bad' : 'acc'), h('b', null, pc(p.w * 100)))),
       h('td', { class: 'r' }, h('div', { class: 'dk-cell' }, bar(risk.rc[i], maxR, heavy ? 'warn' : 'acc'), h('b', null, pc(risk.rc[i] * 100)), heavy ? chip('risk-heavy', 'warn', { title: 'Its share of the risk is well above its share of the money' }) : null)),
-      h('td', { class: 'r' }, F.num(p.s.b[0], 2)),
-      h('td', { class: 'r' }, pc(risk.vols[i] * Math.sqrt(ctx.model.td), 0)));
+      h('td', { class: 'r hide-s' }, F.num(p.s.b[0], 2)),
+      h('td', { class: 'r hide-s' }, pc(risk.vols[i] * Math.sqrt(ctx.model.td), 0)));
   });
   return h('section', { class: 'stack' }, sectionTitle('Holdings: money against risk', null, 'A share that carries more of the risk than of the money is a volatile one. Weight is its share of the portfolio’s value, including cash.'),
     card({ flush: true, body: h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
-      h('thead', null, h('tr', null, TH('Share'), TH('Share of money', 'r'), TH('Share of risk', 'r', 'How much of the portfolio’s total variance this holding accounts for, including how it moves with the others'), TH('Beta', 'r', 'Move for each 1% move of the KSE-100'), TH('Volatility', 'r', 'Per year, from the risk model'))),
+      h('thead', null, h('tr', null, TH('Share'), TH('Share of money', 'r'), TH('Share of risk', 'r', 'How much of the portfolio’s total variance this holding accounts for, including how it moves with the others'), TH('Beta', 'r hide-s', 'Move for each 1% move of the KSE-100'), TH('Volatility', 'r hide-s', 'Per year, from the risk model'))),
       h('tbody', null, ...rows))) }));
 }
 

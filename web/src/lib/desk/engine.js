@@ -165,11 +165,14 @@ export function reverseStress(model, pf, lossPct) {
   const vp = model.R.scen.rate.valuation_pct_per_pp;
   for (const p of pf.positions) { sm += p.w * p.s.sm; sx += p.w * p.s.sx; sr += p.w * (-vp * (p.s.rv ?? 1) + (p.s.rs ?? 0)); }
   const worst21 = model.R.market.worst['21d'];
+  const fxWorst = Math.max(0, ...((model.R.scen.replays || []).filter(r => r.kind === 'fx').map(r => r.fx)));
   const market = sm > 1e-9 ? -lossPct / sm : null;
   return {
     sens: { mkt: sm, fx: sx, rate: sr },
     market, fx: sx < -1e-9 ? -lossPct / sx : null, rate: sr < -1e-9 ? -lossPct / sr : null,
-    marketVsWorst: market != null && worst21 ? market / Math.abs(worst21) : null,
+    marketVsWorst: market != null && worst21 ? Math.abs(market) / Math.abs(worst21) : null,
+    fxVsWorst: sx < -1e-9 && fxWorst > 0 ? (-lossPct / sx) / fxWorst : null,
+    fxWorst: fxWorst > 0 ? fxWorst : null,
   };
 }
 

@@ -24,7 +24,7 @@ export function limitsTab(ctx, ui) {
   const root = h('div', { class: 'stack loose' });
   const sm = ev.summary;
   root.append(
-    sm.breach ? banner('bad', h('b', null, `${sm.breach} limit${sm.breach === 1 ? ' is' : 's are'} breached. `), ev.results.filter(r => r.status === 'breach').map(r => r.label.toLowerCase()).join('; ') + '.')
+    sm.breach ? banner('bad', h('b', null, `${sm.breach} limit${sm.breach === 1 ? ' is' : 's are'} breached. `), ev.results.filter(r => r.status === 'breach').map(r => r.label).join('; ') + '.')
       : sm.warn ? banner('warn', h('b', null, `${sm.warn} limit${sm.warn === 1 ? ' is' : 's are'} close. `), 'Nothing is over, but a normal move could tip it.')
         : banner('info', h('b', null, 'Every limit is met. '), `${sm.ok} rule${sm.ok === 1 ? '' : 's'} checked.`),
     tradeSection(ctx, ui),

@@ -11,6 +11,7 @@ import { stressTab } from '../ui/desk/stress.js';
 import { limitsTab } from '../ui/desk/limits.js';
 import { radarTab } from '../ui/desk/radar.js';
 import * as A from '../lib/desk/radar.js';
+import * as E from '../lib/desk/engine.js';
 
 /* The Risk Desk: Acumen's version of what a professional risk platform does for a portfolio, for a PSX share investor. The person's holdings live in this
    browser only. The risk model (risk.json) is built by the data refresh; everything else is computed here from the two. */
@@ -41,6 +42,14 @@ export default async function render(route) {
     go(tab) { if (!TABS[tab]) return; cur = tab; replaceQuery({ t: tab === 'overview' ? null : tab }); draw(); window.scrollTo(0, 0); },
   };
   const isEmpty = () => !B.lots().length && !B.cash();
+  // What the home tile shows between visits: the headline figures as they were when the Desk was last opened.
+  const remember = c => {
+    const risk = E.portfolioRisk(ctx.model, c.pf, { horizon: 21 });
+    const snap = { at: c.now, nav: Math.round(c.pf.nav), n: c.pf.positions.length, var21: Math.round(risk.var95 * 10) / 10, vol: Math.round(risk.vol * 10) / 10, beta: F.isNum(risk.beta) ? Math.round(risk.beta * 100) / 100 : null, over: c.compliance.summary.breach, close: c.compliance.summary.warn, alerts: c.alerts.length };
+    const prev = B.settings().last;
+    const stale = !prev || !(Date.now() - Date.parse(prev.at) < 36e5);
+    if (stale || ['nav', 'n', 'var21', 'over', 'close', 'alerts'].some(k => prev[k] !== snap[k])) B.setSetting('last', snap);
+  };
 
   function draw() {
     ctx.invalidate();
@@ -48,7 +57,9 @@ export default async function render(route) {
       if (isEmpty()) { replace(tabsHost); replace(host, onboarding(ctx, ui)); return; }
       const c = ctx.calc();
       const nBreach = c.compliance.summary.breach; const dg = A.digest(c.alerts);
-      const items = [{ value: 'overview', label: 'Overview' }, { value: 'holdings', label: 'Holdings' }, { value: 'stress', label: 'Stress tests' }, { value: 'limits', label: nBreach ? `Limits (${nBreach} over)` : 'Limits' }, { value: 'radar', label: dg.alert + dg.watch ? `Risk Radar (${dg.alert + dg.watch})` : 'Risk Radar' }];
+      const narrow = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
+      const items = [{ value: 'overview', label: 'Overview' }, { value: 'holdings', label: 'Holdings' }, { value: 'stress', label: narrow ? 'Stress' : 'Stress tests' }, { value: 'limits', label: nBreach ? (narrow ? `Limits · ${nBreach}` : `Limits (${nBreach} over)`) : 'Limits' }, { value: 'radar', label: dg.alert + dg.watch ? `${narrow ? 'Radar' : 'Risk Radar'} (${dg.alert + dg.watch})` : narrow ? 'Radar' : 'Risk Radar' }];
+      remember(c);
       replace(tabsHost, tabs(items, cur, v => ui.go(v)));
       replace(host, TABS[cur](ctx, ui));
     } catch (e) { replace(host, errorBlock(e, draw)); }
