@@ -91,14 +91,16 @@ def fetch_events(
         pcfg = cfg.get_path("data.psx", {}) or {}
         dps = dps_mod.Dps(http, interval=float(pcfg.get("min_interval_s", 1.2)), state=store.load_json(NODES, {}) or {}, log=log)
     got: list[dict[str, Any]] = []
-    complete, problem = False, None
+    complete, problem, unreadable = False, None, 0
     try:
         if not dps.ensure_node():
             raise FetchError("no node of the portal served data" + (f" ({dps.token_note})" if dps.token_note else ""))
         for page in range(max_pages):
-            rows = dps.announcements(start, today, kind="C", count=page_size, offset=page * page_size)
+            rows, total, on_page, skipped = dps.announcements_page(start, today, kind="C", count=page_size, offset=page * page_size)
             got.extend(rows)
-            if len(rows) < page_size:
+            unreadable += len(skipped)
+            # the last page is the one that is short, or that reaches the portal's own count (rows that cannot be read still count)
+            if on_page < page_size or (total is not None and (page + 1) * page_size >= total):
                 complete = True
                 break
     except StoreLocked:
@@ -115,7 +117,7 @@ def fetch_events(
         result = {"items": items, "asof": asof}
         store.save_json(STORE_NAME, {**result, "fetched_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")})
     if problem is None:
-        msg = f"{len(got)} announcement{'' if len(got) == 1 else 's'} since {start.isoformat()}, {len(items)} kept"
+        msg = f"{len(got)} announcement{'' if len(got) == 1 else 's'} since {start.isoformat()}, {len(items)} kept" + (f"; {unreadable} row{'' if unreadable == 1 else 's'} without a share symbol were skipped" if unreadable else "")
         log(f"  psx events: {msg}")
         return result, [status("psx_events", True, msg, items=len(items), started=t0, now=now)]
     log(f"  psx events: {problem}")

@@ -182,22 +182,29 @@ def _annc_key(th: Any) -> str:
     return text
 
 
-def parse_announcements(html: str) -> list[dict[str, Any]]:
-    """Rows of ``POST /announcements`` as ``{date, time, symbol, name, title, doc}``; a row without a symbol (a regulator notice) is skipped.
+_TOTAL_RX = re.compile(r"Showing\s+[\d,]+\s+to\s+[\d,]+\s+of\s+([\d,]+)\s+entries", re.I)
 
-    ``date`` is ``YYYY-MM-DD``, ``time`` is ``HH:MM`` (or ``None``) and ``doc`` is the number of the PDF behind the row (or ``None``). Raises
-    :class:`ParseError` when the table has rows and none of them can be read, since that means the portal changed its layout. A page
-    with no table at all, or an empty one, is a period without announcements: ``[]``.
+
+def parse_announcement_page(html: str) -> tuple[list[dict[str, Any]], int | None, int, list[str]]:
+    """One page of ``POST /announcements``: ``(rows, total entries in the period, rows on the page, why unreadable rows were skipped)``.
+
+    A row is ``{date, time, symbol, name, title, doc}``: ``date`` is ``YYYY-MM-DD``, ``time`` is ``HH:MM`` (or ``None``) and ``doc`` is the number of
+    the PDF behind the row (or ``None``). A row without a readable symbol, date or title (a regulator's notice, say) is skipped and counted. Raises
+    :class:`ParseError` when the table has rows and none of them can be read, since that means the portal changed its layout. A page with no table, or an
+    empty one, is a period without announcements.
     """
     soup = BeautifulSoup(html, "lxml")
+    m = _TOTAL_RX.search(soup.get_text(" ", strip=True))
+    total = int(m.group(1).replace(",", "")) if m else None
     table = soup.find("table")
     if table is None:
-        return []
+        return [], total, 0, []
     head = table.find("thead")
     keys = [_annc_key(th) for th in head.find_all("th")] if head else []
     body = table.find("tbody")
     trs = body.find_all("tr") if body else table.find_all("tr")[1:]
     seen_rows = 0
+    skipped: list[str] = []
     out: list[dict[str, Any]] = []
     for tr in trs:
         tds = tr.find_all("td", recursive=False)
@@ -213,12 +220,13 @@ def parse_announcements(html: str) -> list[dict[str, Any]]:
         title_td = cells.get("title")
         title = " ".join(title_td.get_text(" ", strip=True).split()) if title_td is not None else ""
         if not (SYMBOL_RX.match(sym) and date and title):
+            skipped.append(f"symbol {sym!r}, date {date}, title {title[:60]!r}")
             continue
         doc = None
         for a in tr.find_all("a", href=True):
-            m = _DOC_RX.search(a["href"])
-            if m:
-                doc = m.group(1)
+            dm = _DOC_RX.search(a["href"])
+            if dm:
+                doc = dm.group(1)
                 break
         out.append({
             "date": date, "time": _announcement_time(cells["time"].get_text(" ", strip=True)) if "time" in cells else None,
@@ -226,7 +234,12 @@ def parse_announcements(html: str) -> list[dict[str, Any]]:
         })
     if seen_rows and not out:
         raise ParseError(f"{seen_rows} announcement rows came back and none could be read (columns: {', '.join(keys) or 'none named'})")
-    return out
+    return out, total, seen_rows, skipped
+
+
+def parse_announcements(html: str) -> list[dict[str, Any]]:
+    """The readable rows of ``POST /announcements`` (see :func:`parse_announcement_page`)."""
+    return parse_announcement_page(html)[0]
 
 
 def parse_indices(html: str) -> dict[str, dict[str, float | None]]:
@@ -403,10 +416,13 @@ class Dps:
         html = self._call("POST", "/historical", data={"date": day.isoformat()}).text
         return parse_day(html)
 
-    def announcements(self, date_from: dt.date, date_to: dt.date, *, kind: str = "C", symbol: str = "", count: int = 100, offset: int = 0) -> list[dict[str, Any]]:
-        """One page of announcements (``kind`` C = companies) dated ``date_from`` to ``date_to``, newest first as the portal returns them."""
+    def announcements_page(self, date_from: dt.date, date_to: dt.date, *, kind: str = "C", symbol: str = "", count: int = 100, offset: int = 0) -> tuple[list[dict[str, Any]], int | None, int, list[str]]:
+        """One page of announcements (``kind`` C = companies) dated ``date_from`` to ``date_to``, newest first: see :func:`parse_announcement_page`."""
         body = {"type": kind, "symbol": symbol, "query": "", "count": count, "offset": offset, "date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "page": "annc"}
-        return parse_announcements(self._call("POST", "/announcements", data=body).text)
+        return parse_announcement_page(self._call("POST", "/announcements", data=body).text)
+
+    def announcements(self, date_from: dt.date, date_to: dt.date, **kw: Any) -> list[dict[str, Any]]:
+        return self.announcements_page(date_from, date_to, **kw)[0]
 
     def eod(self, symbol: str) -> pd.DataFrame:
         payload = self._call("GET", f"/timeseries/eod/{symbol}").json()
