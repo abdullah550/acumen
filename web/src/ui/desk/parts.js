@@ -64,3 +64,31 @@ export function symbolList(ctx) {
   if (!dl.childNodes.length) for (const r of ctx.rows) if (String(r.id).startsWith('PSX:') && (r.kind === 'equity' || r.kind === 'etf')) dl.append(h('option', { value: r.sym }, r.name));
   return id;
 }
+
+/* On a phone a row of a wide table becomes a small card (see desk.css): the first cell is its title and every other cell carries its column heading,
+   so nothing has to be scrolled sideways. A cell with no heading is left bare, or is the row's own button when it holds one. */
+export function stackable(table) {
+  if (table.classList.contains('dk-stack')) return table;
+  const heads = [...table.querySelectorAll('thead th')].map(t => t.textContent.trim());
+  table.classList.add('dk-stack');
+  table.setAttribute('role', 'table');
+  for (const tr of table.querySelectorAll('tr')) tr.setAttribute('role', 'row');
+  for (const tr of table.querySelectorAll('tbody tr')) {
+    [...tr.children].forEach((td, i) => {
+      td.setAttribute('role', 'cell');
+      if (i === 0) td.classList.add('dk-main');
+      else if (heads[i]) td.setAttribute('data-label', heads[i]);
+      else if (td.querySelector('button')) td.classList.add('dk-act');
+    });
+  }
+  return table;
+}
+
+/* Make every table that appears inside `host` stackable, including those drawn later when a control is used. Returns a function that stops watching. */
+export function watchTables(host) {
+  const run = () => host.querySelectorAll('table.tbl:not(.dk-stack)').forEach(stackable);
+  run();
+  const mo = new MutationObserver(run);
+  mo.observe(host, { childList: true, subtree: true });
+  return () => mo.disconnect();
+}

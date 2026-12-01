@@ -5,6 +5,7 @@ import { replaceQuery } from '../lib/router.js';
 import { chip, tabs, empty } from '../ui/kit.js';
 import { pageHead, errorBlock } from './common.js';
 import { makeCtx } from '../ui/desk/ctx.js';
+import { watchTables } from '../ui/desk/parts.js';
 import { onboarding, holdingsTab } from '../ui/desk/holdings.js';
 import { overviewTab } from '../ui/desk/overview.js';
 import { stressTab } from '../ui/desk/stress.js';
@@ -36,6 +37,7 @@ export default async function render(route) {
   const root = h('div', { class: 'stack loose dk-page' });
   const tabsHost = h('div');
   const host = h('div', { class: 'stack' });
+  const stopTables = watchTables(host);
   const ui = {
     state: {},
     redraw() { draw(); },
@@ -51,7 +53,7 @@ export default async function render(route) {
     if (stale || ['nav', 'n', 'var21', 'over', 'close', 'alerts'].some(k => prev[k] !== snap[k])) B.setSetting('last', snap);
   };
 
-  function draw() {
+  function paint() {
     ctx.invalidate();
     try {
       if (isEmpty()) { replace(tabsHost); replace(host, onboarding(ctx, ui)); return; }
@@ -64,6 +66,23 @@ export default async function render(route) {
       replace(host, TABS[cur](ctx, ui));
     } catch (e) { replace(host, errorBlock(e, draw)); }
   }
+
+  /* Changing a number (a limit, the cash) redraws the page, and two things can go wrong with that. Removing a box the person is
+     still in can make the browser commit it, which asks for another redraw half way through the first; so redraws never overlap.
+     And a box is committed the moment a finger or mouse goes down on something else, so a redraw then would replace the button
+     being pressed before the click lands and the tap would be lost; so a redraw asked for during a press waits for the press. */
+  const press = { down: false, pending: false, timer: null };
+  let busy = false; let again = false;
+  function draw() {
+    if (press.down) { press.pending = true; return; }
+    if (busy) { again = true; return; }
+    press.pending = false; busy = true;
+    try { do { again = false; paint(); } while (again); } finally { busy = false; }
+  }
+  const onDown = () => { press.down = true; clearTimeout(press.timer); press.timer = setTimeout(() => { press.down = false; if (press.pending) draw(); }, 1500); };
+  const onUp = () => { press.down = false; clearTimeout(press.timer); if (press.pending) setTimeout(() => { if (press.pending) draw(); }, 0); };
+  document.addEventListener('mousedown', onDown, true);
+  document.addEventListener('mouseup', onUp, true);
 
   const asof = R.asof ? chip(F.isNum(F.daysOld(R.asof)) && F.daysOld(R.asof) > 4 ? `Prices are ${F.daysOld(R.asof)} days old` : `Prices of ${F.date(R.asof, { year: false })}`, F.isNum(F.daysOld(R.asof)) && F.daysOld(R.asof) > 4 ? 'warn' : 'outline', { icon: 'clock', title: 'The risk model and the closing prices end on this date; live prices are laid over them when they are on' }) : null;
   root.append(pageHead('Risk Desk', SUB, asof), tabsHost, host,
@@ -81,5 +100,5 @@ export default async function render(route) {
     timer = setTimeout(() => { const a = document.activeElement; if (a && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; draw(); }, 600);
   };
   window.addEventListener('acumen:live', onLive);
-  return { el: root, redraw: draw, destroy: () => { window.removeEventListener('acumen:live', onLive); clearTimeout(timer); } };
+  return { el: root, redraw: draw, destroy: () => { window.removeEventListener('acumen:live', onLive); document.removeEventListener('mousedown', onDown, true); document.removeEventListener('mouseup', onUp, true); clearTimeout(timer); clearTimeout(press.timer); stopTables(); } };
 }

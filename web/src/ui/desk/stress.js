@@ -82,7 +82,7 @@ function replaySection(ctx) {
         h('td', { class: 'muted' }, `${F.date(rp.from, { year: true })} to ${F.date(rp.to, { year: true })}`),
         h('td', { class: 'r' }, spc(rp.mkt)), h('td', { class: 'r' }, spc(rp.fx)),
         h('td', { class: 'r' }, h('div', { class: 'dk-pl' }, h('span', { class: ['chg', F.dirClass(res.pct)] }, spc(res.pct)), h('span', { class: 'muted' }, pkr(res.pnl)))),
-        h('td', { class: 'r dk-barcell' }, bar(Math.abs(Math.min(res.pct, 0)), Math.abs(worst) || 1, 'bad'))))))) }),
+        h('td', { class: 'r dk-barcell hide-s' }, bar(Math.abs(Math.min(res.pct, 0)), Math.abs(worst) || 1, 'bad'))))))) }),
     noteLine('Replays use the factor moves only (market, rupee, sector). Each company’s own news in those weeks is not included, so a real holding could have done better or worse.'));
 }
 

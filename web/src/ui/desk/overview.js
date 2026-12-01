@@ -22,7 +22,7 @@ export function overviewTab(ctx, ui) {
   const beta = risk.beta;
   const sp = risk.split;
 
-  const horizonSel = seg(HORIZONS, horizon, v => { ctx.Book.setSetting('horizon', v); }, { sm: true, label: 'Risk horizon' });
+  const horizonSel = seg(HORIZONS, horizon, v => { ctx.Book.setSetting('horizon', v); ui.redraw(); }, { sm: true, label: 'Risk horizon' });
   root.append(
     banner('info', h('b', null, `Your portfolio is worth ${pkr(pf.nav)}. `),
       `In a typical year it swings about ${pc(risk.vol, 0)} either way. On 1 ${hl} in 20 it should lose ${pc(risk.var95)} or more (${pkr(pf.nav * risk.var95 / 100)})`,

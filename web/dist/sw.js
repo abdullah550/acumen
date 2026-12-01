@@ -2,8 +2,8 @@
    - App shell: cache first (versioned by build hash).
    - data/meta.json: network first, fall back to the last copy.
    - other data files: stale-while-revalidate keyed by their ?v= version, so a new refresh is picked up immediately. */
-const BUILD = 'd86b262ccd';
-const CORE = ["./","index.html","app.js?v=d86b262ccd","app.css?v=d86b262ccd","manifest.webmanifest"];   // the app cannot start without these: if one is missing the install fails and is retried
+const BUILD = 'b58e8443ee';
+const CORE = ["./","index.html","app.js?v=b58e8443ee","app.css?v=b58e8443ee","manifest.webmanifest"];   // the app cannot start without these: if one is missing the install fails and is retried
 const EXTRA = ["icons/icon.svg","icons/icon-192.png","icons/icon-512.png","icons/apple-touch-icon.png","fonts/ibm-plex-sans-latin-400-normal.woff2","fonts/ibm-plex-sans-latin-500-normal.woff2","fonts/ibm-plex-sans-latin-600-normal.woff2","fonts/ibm-plex-mono-latin-400-normal.woff2","fonts/ibm-plex-mono-latin-500-normal.woff2"]; // icons and fonts: cached when available, but never allowed to block the install
 const SHELL_CACHE = 'acumen-shell-' + BUILD;
 const DATA_CACHE = 'acumen-data-v1';

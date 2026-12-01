@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import types
 
+import numpy as np
 import pytest
 
 from acumen import cli
@@ -101,6 +103,31 @@ def test_money_flows_are_written_for_pakistan_and_come_with_the_test_of_whether_
 def test_a_world_with_nothing_to_find_never_shows_the_money_flows_as_a_signal(noise):
     bt = noise.files["flows"]["backtest"]
     assert bt["verdict"] != "supported"  # both fixed tests clearing the bar on pure noise would be a false alarm
+
+
+def test_the_risk_desk_model_is_published_complete_and_agrees_with_itself(structured):
+    risk = structured.files["risk"]
+    assert risk["ready"] and risk["version"] == 1 and "risk" in structured.meta["files"]
+    desk = structured.overview["desk"]
+    assert desk["ready"] and desk["shares"] == len(risk["shares"]) == risk["model"]["n_shares"] and desk["asof"] == risk["asof"]
+    f, n = risk["factors"], len(risk["factors"]["names"])
+    assert n == risk["model"]["n_factors"] == len(f["kinds"]) == len(f["vol_ann"]) == len(risk["series"]["f"])
+    assert f["names"][:2] == ["Market", "USD/PKR"] and f["kinds"][:2] == ["market", "fx"]
+    for key in ("cov", "cov_stress"):
+        m = np.array(f[key])
+        assert m.shape == (n, n) and np.allclose(m, m.T) and np.linalg.eigvalsh(m).min() > -1e-9
+    for i in range(n):  # the annual volatility quoted for a factor is its own variance, annualised
+        assert f["vol_ann"][i] == pytest.approx(math.sqrt(f["cov"][i][i] * risk["model"]["trading_days"]), abs=0.06)
+    ids = [s["id"] for s in risk["shares"]]
+    assert len(ids) == len(set(ids)) and all(i.startswith("PSX:") for i in ids)
+    assert all(len(s["b"]) == 3 and s["sf"] < n and s["iv"] > 0 and s["vol"] > 0 and len(s["ret"]) == len(risk["windows"]["keys"]) for s in risk["shares"])
+    lo, hi = risk["scen"]["ranges"]["mkt"]
+    presets = {p["id"]: p for p in risk["scen"]["presets"]}
+    assert {"crash10", "crash20", "crash35", "pkr10"} <= set(presets) and all(lo <= p["mkt"] <= hi for p in presets.values() if p["mkt"] is not None)
+    assert risk["scen"]["replays"] and all(r["to"] <= risk["asof"] for r in risk["scen"]["replays"])
+    assert 0.5 < risk["model"]["quality"]["model_vs_realised_vol"] < 1.6  # the model's own risk is in the same range as what the shares did
+    assert {"liquidity", "costs", "rules"} <= set(risk["defaults"]) and risk["defaults"]["rules"]["max_position_pct"] > 0
+    assert not {"lots", "holdings", "portfolio"} & set(risk)  # the shared file never carries anyone's holdings
 
 
 def test_the_published_ideas_agree_with_the_evidence_behind_them(structured):

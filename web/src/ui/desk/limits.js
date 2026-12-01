@@ -99,7 +99,7 @@ function tradeSection(ctx, ui) {
   pxIn.addEventListener('input', () => { t.price = pxIn.value; t.auto = false; });
   const side = seg([{ value: 'buy', label: 'Buy' }, { value: 'sell', label: 'Sell' }], t.side, v => { t.side = v; out.replaceChildren(); }, { sm: true, label: 'Buy or sell' });
 
-  const trade = () => ({ sym: cleanSym(), side: t.side, qty: Math.floor(Number(String(qtyIn.value).replace(/,/g, ''))) || 0, price: Number(String(pxIn.value).replace(/,/g, '')) || modelPx() || 0, date: ctx.today() });
+  const trade = () => ({ sym: cleanSym(), side: t.side, qty: Math.floor(Number(String(qtyIn.value).replace(/,/g, ''))) || 0, price: Number(String(pxIn.value).replace(/,/g, '')) || modelPx() || 0, date: ctx.calc().today });
   const need = tr => (!tr.sym ? 'Enter a share symbol.' : !(ctx.model.bySym.get(tr.sym) || ctx.bySym.get(tr.sym)) ? `${tr.sym} is not in Acumen’s PSX data.` : null);
 
   const check = () => {

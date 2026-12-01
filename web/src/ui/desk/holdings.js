@@ -98,17 +98,17 @@ export function holdingsTab(ctx, ui) {
     return h('tr', null,
       h('td', null, h('div', { class: 'scr-id' }, h('a', { class: 'sym', ...linkProps('/i/' + p.id) }, p.sym), h('div', { class: 'nm', title: p.name }, p.name))),
       h('td', { class: 'r' }, F.int(p.qty)),
-      h('td', { class: 'r' }, p.cost == null ? dash() : F.num(p.cost, 2)),
+      h('td', { class: 'r hide-s' }, p.cost == null ? dash() : F.num(p.cost, 2)),
       h('td', { class: 'r' }, F.num(p.px, 2)),
       h('td', { class: 'r' }, F.isNum(p.s.ret && p.s.ret[0]) ? chgSpan(p.s.ret[0], 1) : dash()),
       h('td', { class: 'r' }, pkr(p.value)),
       h('td', { class: 'r' }, pc(p.w * 100)),
       h('td', { class: 'r' }, p.pl == null ? dash() : h('div', { class: 'dk-pl' }, chgSpan(p.pl, 0, { text: F.num(p.pl, 0, { sign: true }) }), h('span', { class: 'muted' }, spc(p.plPct)))),
-      h('td', { class: 'r' }, Number.isFinite(d) ? (d < 0.1 ? '<0.1' : F.num(d, d < 10 ? 1 : 0)) : dash()),
+      h('td', { class: 'r hide-s' }, Number.isFinite(d) ? (d < 0.1 ? '<0.1' : F.num(d, d < 10 ? 1 : 0)) : dash()),
       h('td', { class: 'r' }, h('button', { class: 'icon-btn', type: 'button', title: `Edit ${p.sym}`, 'aria-label': `Edit ${p.sym}`, onclick: () => editLots(ctx, ui, p.sym) }, icon('edit'))));
   });
   const table = h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' },
-    h('thead', null, h('tr', null, TH('Share'), TH('Shares', 'r'), TH('Average cost', 'r'), TH('Price', 'r'), TH('Today', 'r'), TH('Value (PKR)', 'r'), TH('Weight', 'r'), TH('Gain or loss (PKR)', 'r', 'Against what you paid'), TH('Days to sell', 'r', `At ${participation}% of the share’s daily traded value`), TH('', 'r'))),
+    h('thead', null, h('tr', null, TH('Share'), TH('Shares', 'r'), TH('Average cost', 'r hide-s'), TH('Price', 'r'), TH('Today', 'r'), TH('Value (PKR)', 'r'), TH('Weight', 'r'), TH('Gain or loss (PKR)', 'r', 'Against what you paid'), TH('Days to sell', 'r hide-s', `At ${participation}% of the share’s daily traded value`), TH('', 'r'))),
     h('tbody', null, ...rows)));
 
   root.append(
