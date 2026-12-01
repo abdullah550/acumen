@@ -21,7 +21,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Ask the portal
         shell: bash
-        run: python scripts/probe_events.py 2>&1 | tee probe.txt
+        run: PYTHONPATH=. python scripts/probe_events.py 2>&1 | tee probe.txt
       - name: Keep the output
         if: always()
         run: bash scripts/keep_report.sh report-probe probe.txt 1500
