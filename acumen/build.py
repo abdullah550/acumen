@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from . import __version__
+from . import desk as dk
 from .analysis import bargains as bg
 from .analysis import bargains_record as br
 from .analysis import flows as fl
@@ -363,6 +364,22 @@ def run(
             store.save_json(fl.STATE_NAME, flows_state)
         if flows.get("ready"):
             log(f"  flows: {flows['counts']['entering']} sectors entering, {flows['counts']['leaving']} leaving, {flows['counts']['candidates']} candidate shares; backtest verdict: {flows['backtest']['verdict']}")
+    desk = None
+    if "psx" in data and snaps_by_market.get("psx"):  # the Risk Desk's model of the market (see ``desk/``); holdings never come here
+        desk_rows = []
+        for s in snaps_by_market["psx"]:
+            if s.kind != "equity":
+                continue
+            f_ = data["psx"].fundamentals.get(s.id) or {}
+            r_ = s.row
+            desk_rows.append({"id": s.id, "sym": s.sym, "name": s.name, "sector": s.sector, "adv": r_.get("adv"), "px": r_.get("px"), "mcap": f_.get("mcap") or r_.get("mcap"),
+                              "ff": f_.get("free_float_pct"), "pe": r_.get("pe"), "pb": r_.get("pb"), "dy": r_.get("dy"), "roe": r_.get("roe")})
+        desk = dk.build(cfg.get_path, bars=bars_all, rows=desk_rows, bench=benches["psx"][0], usdpkr=fx_bars["FX:USDPKR"]["close"] if "FX:USDPKR" in fx_bars else None, now_iso=now_iso)
+        if desk.get("ready"):
+            q = desk["model"]["quality"]
+            log(f"  risk desk: {desk['model']['n_shares']} shares, {desk['model']['n_factors']} factors, median R2 {q['median_r2']}, model/realised vol {q['model_vs_realised_vol']}")
+        else:
+            log(f"  risk desk: not built ({desk.get('note')})")
     actionable = [i for i in ideas if i["actionable"]]
     top_ideas, per_pool = [], {}
     for i in actionable:  # best first, at most 4 per market and horizon so one pool cannot fill the list
@@ -412,6 +429,8 @@ def run(
         overview["bargains"] = bg.summary(bargains)
     if flows is not None:
         overview["flows"] = fl.summary(flows)
+    if desk is not None:
+        overview["desk"] = dk.summary(desk)
 
     # ---- instruments, ideas, calibration, prices
     rows = [s.row for s in all_snaps]
@@ -448,6 +467,8 @@ def run(
         files["bargains"] = writer.write("bargains", bargains)
     if flows is not None:
         files["flows"] = writer.write("flows", flows)
+    if desk is not None:
+        files["risk"] = writer.write("risk", desk)
 
     # ---- meta
     markets_meta, sources = {}, []

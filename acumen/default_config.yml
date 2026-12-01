@@ -197,6 +197,65 @@ flows:
   backtest_min_sectors: 8
   backtest_min_shares: 40
 
+# ---------------------------------------------------------------- Risk Desk: risk model, stress tests, limits (see docs/DESK.md)
+desk:
+  min_adv_value: 1000000        # a share needs this much traded value a day (PKR) to be in the risk model
+  min_bars: 120
+  beta_horizon_days: 5          # loadings are measured on overlapping 5-day returns, which copes with thinly traded shares
+  half_life_days: 90            # recent days count more in the factor covariance and in each share's own risk
+  window_days: 504              # trading days of factor history sent to the app
+  min_sector_members: 4         # a sector needs this many shares to get a factor of its own
+  weight_cap: 0.05              # largest weight of one share in the market proxy and inside its sector factor
+  shrink: {market: 0.25, sector: 0.25, fx: 0.5}   # how far each measured loading is pulled to its neutral value
+  idio_floor_pct: 0.6           # smallest daily stock-specific risk, so a thinly traded share is never shown as riskless
+  trading_days: 250
+  rates:                        # ASSUMPTIONS, not estimates: Pakistan has no clean policy-rate history to estimate them from
+    valuation_pct_per_pp: 2.0   # an average share's price change per +1 point on the policy rate through discount rates; higher-multiple shares lose more
+    sector_pp:                  # earnings effect per +1 point, by PSX sector name (percent)
+      "Commercial Banks": 2.5
+      "Insurance": 1.0
+      "Inv. Banks / Inv. Cos. / Securities Cos.": -0.5
+      "Cement": -1.5
+      "Automobile Assembler": -2.0
+      "Automobile Parts & Accessories": -1.0
+      "Engineering": -1.0
+      "Cable & Electrical Goods": -1.0
+      "Textile Composite": -1.0
+      "Textile Spinning": -1.0
+      "Textile Weaving": -1.0
+      "Power Generation & Distribution": -1.0
+      "Oil & Gas Marketing Companies": -1.0
+      "Refinery": -1.0
+      "Chemical": -0.5
+      "Pharmaceuticals": -0.5
+      "Food & Personal Care Products": -0.5
+      "Technology & Communication": -1.0
+      "Property": -2.0
+      "Real Estate Investment Trust": -2.0
+      "Glass & Ceramics": -1.0
+      "Paper, Board & Packaging": -1.0
+      "Transport": -1.0
+      "Sugar & Allied Industries": -1.0
+  replays:
+    market: {5: 1, 21: 2, 63: 1}   # window length in trading days: how many of the worst, non-overlapping windows to replay
+    fx: {21: 1, 63: 1}             # the sharpest USD/PKR rises
+  defaults:                     # where a person's own limits start; they change them in the app
+    liquidity: {participation_pct: 20}   # share of a day's traded value you could be, when you sell
+    costs: {round_trip_pct: 0.6}
+    rules:
+      max_position_pct: 10      # one share, percent of the portfolio
+      max_sector_pct: 30
+      min_cash_pct: 5
+      max_cash_pct: 50
+      min_positions: 8
+      max_vol_pct: 25           # yearly volatility of the portfolio
+      max_var_pct: 2.5          # one-day 95% value at risk
+      max_beta: 1.2             # to the KSE-100
+      max_stress_loss_pct: 25   # loss in the market -20% scenario
+      max_days_to_sell: 5       # at the participation above
+      min_adv_value: 1000000    # holdings should trade at least this much a day (PKR)
+      warn_at: 0.9              # a rule shows amber from this share of its limit
+
 # ---------------------------------------------------------------- portfolio profiles
 portfolio:
   profiles:

@@ -63,7 +63,7 @@ in localStorage (per device) and never sends it anywhere.
   "enc": null, "ext": "json",
   "files": {"overview":"overview.json","instruments":"instruments.json","ideas":"ideas.json",
             "portfolio":"portfolio.json","calibration":"calibration.json","ledger":"ledger.json",
-            "macro":"macro.json","prices":"prices.json","bargains":"bargains.json","flows":"flows.json"},
+            "macro":"macro.json","prices":"prices.json","bargains":"bargains.json","flows":"flows.json","risk":"risk.json"},
   "detail_path": "detail/{market}/{symbol}.json",
   "markets": {
     "psx":    {"label":"Pakistan Stock Exchange","currency":"PKR","asof":"2026-09-29","instruments":482,
@@ -534,6 +534,24 @@ tests (7-day, 30-day and both together, at three look-aheads) and two single-sha
 `reversed`, `not_shown` (neither) or `too_short` (fewer than `flows.min_anchors`, 52, anchors). `headline`, `sector_line` and `stock_lines` say it in words, `notes` lists the limits (today's liquid names only, adjusted
 prices, no trading costs).
 
+### risk.json
+
+The shared half of the Risk Desk (see `docs/DESK.md`). Written whenever PSX and USD/PKR history exist; without them it is `{"version":1,"ready":false,"note":"..."}` and the screen says why. It holds no one's holdings. Returns and volatilities are in percent, covariances per trading day.
+
+| Key | Meaning |
+|---|---|
+| `ready`, `generated_at`, `asof` | whether the model could be fitted; build time; date of the last price used |
+| `model` | `n_shares`, `n_factors`, `from`, `to`, `trading_days` (per year), `half_life_days`, `horizon_days` (the return span used to fit), `min_adv_value`, `benchmark`, and `quality` (`median_r2`, `model_vs_realised_vol`, `shares_full_history`) |
+| `factors` | `names` (market, rupee, then one per sector), `kinds`, `vol_ann`, and two covariance matrices: `cov` (recent days weigh more) and `cov_stress` (all history, used to move other factors when one is shocked) |
+| `market` | the KSE-100 itself: years of data, current and one-year volatility and their ratio, the worst 1-day, 5-day, 21-day and 63-day falls, how often 10% falls in a month have happened, the drawdown from the high, its last level and returns over the windows |
+| `shares[]` | one per modelled PSX share: `id`, `sym`, `name`, `sec`, `px`, `adv` (daily traded value, PKR), `mcap`, `pe`, `pb`, `dy`, `roe`, loadings `b` = [market, rupee, sector], `sf` (index of its sector factor, or -1), `iv` (its own daily risk, %), `vol` (total annual %), `r2`, `obs`, `bw` (its weight in the market proxy), responses to falls and rises of the market and of the rupee (`sm`, `sx`, `jm`, `jx`), the rate-shock inputs `rv` and `rs`, `ret` (returns over the seven windows) and `sig` (z-scores, volume, drawdown and stale-price signals for the Risk Radar) |
+| `windows`, `fwin` | the seven return windows (1d, 1w, 1m, 3m, 6m, ytd, 1y) with their dates, and the market, rupee and sector factor returns over each, for explaining past performance |
+| `bench` | the benchmark used for explaining performance: a market proxy built from every share in the model, weighted by free-float value with no share above 5%, as sector weights and sector returns per window, plus its total return. It is a proxy, not the official KSE-100 weights |
+| `scen` | `presets` (ready-made shocks), `replays` (the worst past weeks, months and quarters with the actual market, rupee and sector moves), `rate` (the rate-shock assumption: valuation effect per point and sector offsets), `prop` (how a market shock carries to the rupee and back), `ranges` (limits on the scenario boxes) |
+| `series` | the daily factor returns over the model window, for historical value at risk |
+| `defaults` | default limits (`rules`), `liquidity.participation_pct` and `costs.round_trip_pct` |
+| `events`, `events_asof` | company announcements for the Risk Radar (results, board meetings, dividends, bonus and rights); empty until the announcements feed has run |
+
 ## History store (not read by the app)
 
 Between runs the pipeline keeps price history and small state files in a store directory (`--store`, default `store/`; on GitHub it is the single commit of the
@@ -552,6 +570,7 @@ error instead of starting again from empty history. A plain store is sealed the 
 | Screener | instruments |
 | Bargains | bargains (+ meta for freshness, user settings from localStorage for the position cap) |
 | Money Flows | flows (+ meta for freshness) |
+| Risk Desk | risk, instruments (names, prices), prices (live), the person's holdings from localStorage |
 | Instrument | detail (+ prices) |
 | Portfolio | portfolio, ideas, user settings from localStorage |
 | Markets | overview (sectors, strength, heat), macro |

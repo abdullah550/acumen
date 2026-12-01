@@ -4,6 +4,7 @@ import * as F from '../lib/fmt.js';
 import { D } from '../lib/data.js';
 import { Live } from '../lib/live.js';
 import { S } from '../lib/store.js';
+import { Book } from '../lib/desk/book.js';
 import * as J from '../lib/journal.js';
 import * as Z from '../lib/sizing.js';
 import { HZ_LABEL, by } from '../lib/util.js';
@@ -190,7 +191,7 @@ export async function deletePosition(t, onDone = () => {}) {
 /* ---------- backup ---------- */
 export function exportData() {
   const stamp = today();
-  const ok = download(`acumen-my-data-${stamp}.json`, JSON.stringify(S.exportAll(), null, 2), 'application/json');
+  const ok = download(`acumen-my-data-${stamp}.json`, JSON.stringify({ ...S.exportAll(), desk: Book.exportData() }, null, 2), 'application/json');
   toast(ok ? 'Exported your positions and watchlist' : 'Could not export');
 }
 
@@ -204,9 +205,11 @@ export function importData(onDone = () => {}) {
       const obj = JSON.parse(await f.text());
       const before = { j: J.list().length, w: (S.get('watchlist') || []).length };
       S.importAll(obj);
+      let nd = 0;
+      if (obj && obj.desk && obj.desk.kind === 'desk-data') nd = Book.importData(obj.desk);
       const after = { j: J.list().length, w: (S.get('watchlist') || []).length };
       const nj = after.j - before.j, nw = after.w - before.w;
-      toast(`Imported ${nj} new ${nj === 1 ? 'position' : 'positions'} and ${nw} new watchlist ${nw === 1 ? 'item' : 'items'}`);
+      toast(`Imported ${nj} new ${nj === 1 ? 'position' : 'positions'} and ${nw} new watchlist ${nw === 1 ? 'item' : 'items'}${nd ? ` and ${nd} Risk Desk holding ${nd === 1 ? 'line' : 'lines'}` : ''}`);
       onDone();
     } catch (e) { toast(e && e.message ? e.message : 'That file could not be imported'); }
   });

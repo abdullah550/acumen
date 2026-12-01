@@ -15,6 +15,7 @@ export const NAV = [
   { id: 'bargains', path: '/bargains', label: 'Bargains', short: 'Bargains', icon: 'tag' },
   { id: 'flows', path: '/flows', label: 'Money Flows', short: 'Flows', icon: 'swap' },
   { id: 'portfolio', path: '/portfolio', label: 'Portfolio', short: 'Portfolio', icon: 'brief' },
+  { id: 'desk', path: '/desk', label: 'Risk Desk', short: 'Risk', icon: 'gauge' },
   { id: 'markets', path: '/markets', label: 'Markets', short: 'Markets', icon: 'globe' },
   { id: 'evidence', path: '/evidence', label: 'Evidence', short: 'Evidence', icon: 'shield' },
   { id: 'settings', path: '/settings', label: 'Data & Settings', short: 'Settings', icon: 'sliders' },
@@ -128,7 +129,7 @@ export function buildShell() {
   const mark = r => {
     const sec = sectionOf(r.segs);
     root.querySelectorAll('[data-nav]').forEach(a => {
-      if (a.dataset.nav === sec || (a.dataset.nav === 'more' && ['bargains', 'flows', 'markets', 'evidence', 'settings'].includes(sec))) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (a.dataset.nav === sec || (a.dataset.nav === 'more' && ['bargains', 'flows', 'desk', 'markets', 'evidence', 'settings'].includes(sec))) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     const n = NAV.find(x => x.id === sec);
     title.textContent = r.segs[0] === 'i' ? 'Instrument' : n ? n.label : 'Acumen';

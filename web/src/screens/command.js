@@ -3,6 +3,7 @@ import { icon } from '../lib/icons.js';
 import * as F from '../lib/fmt.js';
 import { D } from '../lib/data.js';
 import { S } from '../lib/store.js';
+import { Book } from '../lib/desk/book.js';
 import { go, linkProps } from '../lib/router.js';
 import { HORIZONS, HZ_LABEL, MARKETS, MARKET_LABEL, MARKET_LONG } from '../lib/util.js';
 import { card, banner, seg, chip, mkChip, chgSpan, sparkline, stat, explain, empty, skeleton } from '../ui/kit.js';
@@ -85,6 +86,10 @@ export default async function render() {
   const flows = flowsCard(ov);
   if (flows) root.append(flows);
 
+  // risk desk: the headline figures from the last visit, or an invitation to set it up (only when this data has the risk model)
+  const deskTile = deskCard(ov);
+  if (deskTile) root.append(deskTile);
+
   // market cards
   root.append(h('section', { class: 'stack' }, sectionTitle('Market regime', null, 'Is the backdrop helping or hurting? Regime feeds the conviction score for every idea in that market.'),
     h('div', { class: 'grid c3' }, ...MARKETS.filter(m => ov.markets[m]).map(m => marketCard(m, ov.markets[m], cleanups)))));
@@ -119,6 +124,25 @@ function bargainsCard(ov) {
     actions: [h('a', { class: 'btn ghost sm', ...linkProps('/bargains') }, 'See all', icon('right'))],
     body: h('div', { class: 'stack' }, near, h('p', { class: 'muted', style: { fontSize: 'var(--fs-xs)' } }, `${F.int(c.valued)} Pakistani shares valued: ${F.int(c.picks)} pass every check${c.by_tier && c.by_tier['50'] ? `, ${F.int(c.by_tier['50'])} at 50 cents on the dollar or less` : ', none yet at 50 cents on the dollar'}.`)),
   });
+}
+
+/* ---------- risk desk ---------- */
+function deskCard(ov) {
+  const d = ov.desk;
+  if (!d || !d.ready) return null;
+  const last = Book.settings().last;
+  const has = Book.lots().length > 0 && last;
+  const open = h('a', { class: 'btn ghost sm', ...linkProps('/desk') }, has ? 'Open the Desk' : 'Set it up', icon('right'));
+  const body = has
+    ? h('div', { class: 'stack' },
+      h('div', { class: 'stats' },
+        stat('Value', F.money(last.nav, 'PKR', { compactFrom: 1e7, d: 0 }), `${last.n} holding${last.n === 1 ? '' : 's'}`, { small: true }),
+        stat('Value at risk, 1 month', F.num(last.var21, 1) + '%', '1 month in 20', { small: true, info: 'The 95% value at risk over a month, from the risk model, as it was when you last opened the Risk Desk.' }),
+        stat('Limits over', String(last.over), last.close ? `${last.close} close` : null, { small: true }),
+        stat('Radar', String(last.alerts), last.alerts === 1 ? 'alert' : 'alerts', { small: true })),
+      h('p', { class: 'muted', style: { fontSize: 'var(--fs-xs)', margin: 0 } }, `As of your last visit, ${F.ago(last.at)}. Open the Desk for today’s figures.`))
+    : h('div', { class: 'stack' }, h('p', { class: 'ink-2', style: { fontSize: 'var(--fs-sm)', margin: 0 } }, 'Add your PSX holdings to see how risky the portfolio is, what a crash or a rupee slide would do to it, whether you are inside your own limits, and what needs a look today. Your holdings stay in this browser.'));
+  return card({ title: 'Risk Desk', info: 'Acumen’s version of a professional risk platform, for a PSX share portfolio: factor risk model, stress tests, limits with a pre-trade check, and a risk radar. Estimates from past prices, not advice.', actions: [open], body });
 }
 
 /* ---------- money flows ---------- */
