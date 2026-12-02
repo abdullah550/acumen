@@ -1,0 +1,48 @@
+node ok: True | token: True | None
+today 2026-12-02
+A last 3 days {'from': '2026-11-29', 'to': '2026-12-02', 'count': 100, 'offset': 0}: total 765, rows 100
+   announced 2026-09-17 .. 2026-11-27 | book closure starts 2026-09-30 .. 2026-11-20 | no closure date on 4
+   CHBL     0 (R)                  announced November 27, 2026 5:25 PM | closure 2026-11-20 - 2026-11-27
+   SNGP     30%(F) (D)             announced November 6, 2026 11:54 AM | closure 20/11/2026 - 27/11/2026
+   THCCL    25%(F) (D)             announced November 6, 2026 11:42 AM | closure 19/11/2026 - 27/11/2026
+   ZAL      = 47% AT A PREMIUM RS. 24/- PER SHARE (R) announced November 2, 2026 3:40 PM | closure -
+B days +20..+50 {'from': '2026-12-22', 'to': '2027-01-21', 'count': 100, 'offset': 0}: total 765, rows 100
+   announced 2026-09-17 .. 2026-11-27 | book closure starts 2026-09-30 .. 2026-11-20 | no closure date on 4
+   CHBL     0 (R)                  announced November 27, 2026 5:25 PM | closure 2026-11-20 - 2026-11-27
+   SNGP     30%(F) (D)             announced November 6, 2026 11:54 AM | closure 20/11/2026 - 27/11/2026
+   THCCL    25%(F) (D)             announced November 6, 2026 11:42 AM | closure 19/11/2026 - 27/11/2026
+   ZAL      = 47% AT A PREMIUM RS. 24/- PER SHARE (R) announced November 2, 2026 3:40 PM | closure -
+C days -45..-30 {'from': '2026-10-18', 'to': '2026-11-02', 'count': 100, 'offset': 0}: total 765, rows 100
+   announced 2026-09-17 .. 2026-11-27 | book closure starts 2026-09-30 .. 2026-11-20 | no closure date on 4
+   CHBL     0 (R)                  announced November 27, 2026 5:25 PM | closure 2026-11-20 - 2026-11-27
+   SNGP     30%(F) (D)             announced November 6, 2026 11:54 AM | closure 20/11/2026 - 27/11/2026
+   THCCL    25%(F) (D)             announced November 6, 2026 11:42 AM | closure 19/11/2026 - 27/11/2026
+   ZAL      = 47% AT A PREMIUM RS. 24/- PER SHARE (R) announced November 2, 2026 3:40 PM | closure -
+D days -45..+90, page 1 {'from': '2026-10-18', 'to': '2027-03-02', 'count': 100, 'offset': 0}: total 765, rows 100
+   announced 2026-09-17 .. 2026-11-27 | book closure starts 2026-09-30 .. 2026-11-20 | no closure date on 4
+   CHBL     0 (R)                  announced November 27, 2026 5:25 PM | closure 2026-11-20 - 2026-11-27
+   SNGP     30%(F) (D)             announced November 6, 2026 11:54 AM | closure 20/11/2026 - 27/11/2026
+   THCCL    25%(F) (D)             announced November 6, 2026 11:42 AM | closure 19/11/2026 - 27/11/2026
+   ZAL      = 47% AT A PREMIUM RS. 24/- PER SHARE (R) announced November 2, 2026 3:40 PM | closure -
+D days -45..+90, page 2 {'from': '2026-10-18', 'to': '2027-03-02', 'count': 100, 'offset': 100}: total 765, rows 100
+   announced 2026-07-29 .. 2026-09-17 | book closure starts 2026-08-11 .. 2026-10-22 | no closure date on 6
+   OLPL     40%(F) (D)             announced September 17, 2026 3:47 PM | closure 15/10/2026 - 22/10/2026
+   MTL      220%(F) (D)            announced September 16, 2026 3:47 PM | closure 20/10/2026 - 27/10/2026
+E calendar 2026 {'from': '2026-01-01', 'to': '2026-12-31', 'count': 100, 'offset': 0}: total 765, rows 100
+   announced 2026-09-17 .. 2026-11-27 | book closure starts 2026-09-30 .. 2026-11-20 | no closure date on 4
+   CHBL     0 (R)                  announced November 27, 2026 5:25 PM | closure 2026-11-20 - 2026-11-27
+   SNGP     30%(F) (D)             announced November 6, 2026 11:54 AM | closure 20/11/2026 - 27/11/2026
+F a single day (today) {'from': '2026-12-02', 'to': '2026-12-02', 'count': 100, 'offset': 0}: total 765, rows 100
+   announced 2026-09-17 .. 2026-11-27 | book closure starts 2026-09-30 .. 2026-11-20 | no closure date on 4
+   CHBL     0 (R)                  announced November 27, 2026 5:25 PM | closure 2026-11-20 - 2026-11-27
+   SNGP     30%(F) (D)             announced November 6, 2026 11:54 AM | closure 20/11/2026 - 27/11/2026
+   THCCL    25%(F) (D)             announced November 6, 2026 11:42 AM | closure 19/11/2026 - 27/11/2026
+   ZAL      = 47% AT A PREMIUM RS. 24/- PER SHARE (R) announced November 2, 2026 3:40 PM | closure -
+G symbol OGDC with a window {'from': '2026-11-27', 'to': '2026-12-02', 'symbol': 'OGDC', 'count': 100, 'offset': 0}: total 8, rows 8
+   announced 2025-02-28 .. 2026-10-30 | book closure starts 2025-03-12 .. 2026-11-11 | no closure date on 0
+   OGDC     50% (i) (D)            announced October 30, 2026 12:30 PM | closure 11/11/2026 - 12/11/2026
+   OGDC     60% (F) (D)            announced September 8, 2026 12:51 PM | closure 09/10/2026 - 16/10/2026
+   OGDC     32.50%(iii) (D)        announced April 29, 2026 3:56 PM | closure 12/05/2026 - 13/05/2026
+   OGDC     42.50%(ii) (D)         announced February 23, 2026 1:25 PM | closure 07/03/2026 - 09/03/2026
+requests to the portal: 10
+done in 11s
