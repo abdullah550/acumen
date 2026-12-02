@@ -1,4 +1,4 @@
-"""ONE-OFF (round 3): reads the PSX corporate calendar page and its data endpoint. Not part of the app; removed once the feed is verified."""
+"""ONE-OFF (round 4): reads the PSX payouts page and its data endpoint, and the AGM calendar. Not part of the app; removed once the feed is verified."""
 import datetime as dt
 import json
 import re
@@ -24,72 +24,65 @@ def main() -> int:
     print("node ok:", dps.ensure_node(), "| token:", bool(dps.token), "|", dps.token_note)
     today = dt.date.today()
 
-    print("\n=== A. the calendar page: forms, selects, inputs, buttons")
-    try:
-        txt = dps._call("GET", "/calendar").text
-        soup = BeautifulSoup(txt, "lxml")
-        main_el = soup.find("main") or soup.body
-        for f in soup.find_all("form"):
-            print("FORM:", squash(str(f), 1800))
-        for sel in soup.find_all("select"):
-            print("SELECT:", squash(str(sel), 900))
-        for inp in soup.find_all("input"):
-            print("INPUT:", squash(str(inp), 300))
-        i = txt.lower().find("calendar")
-        for m in re.finditer(r'class="[^"]*calendar[^"]*"', txt):
-            print("CLASS:", m.group(0))
-        body_text = soup.get_text(" ", strip=True)
-        j = body_text.lower().find("corporate calendar")
-        print("TEXT near 'calendar':", squash(body_text[max(0, j - 200): j + 1200], 1400))
-        for sc in soup.find_all("script"):
-            if not sc.get("src") and sc.string and "calendar" in sc.string.lower():
-                print("INLINE SCRIPT:", squash(sc.string, 2500))
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
-
-    print("\n=== B. script.js: calls that mention the calendar endpoint")
+    print("\n=== A. script.js: the payouts page and its request")
     try:
         js = dps._call("GET", "/static/script.js?v=1.81").text
-        n = 0
-        for m in re.finditer(r"""["']/calendar|calendar/|["']calendar["']\s*[,)]|type\s*:\s*["'](?:board|agm|book|brief|dividend)""", js, re.I):
-            a = max(0, m.start() - 300)
-            print(f"  ...{squash(js[a:m.end() + 500], 900)}")
-            n += 1
-            if n >= 10:
-                break
-        print("matches shown:", n)
+        for pat in (r"""addRoute\("\^/payouts[^)]*\)[^)]*\)""", r"psx\.page\.Payouts\s*=", r"""\$\.(?:post|get|ajax)\(\s*["']/payouts"""):
+            for m in list(re.finditer(pat, js))[:3]:
+                a = max(0, m.start() - 100)
+                print(f"  [{pat[:30]}] ...{squash(js[a:m.end() + 1400], 1700)}")
     except Exception:  # noqa: BLE001
         traceback.print_exc()
 
-    print("\n=== C. trying the data endpoint")
-    month = today.replace(day=1)
-    tries = []
-    for typ in ("board", "boards", "BM", "bm", "agm", "bookclosure", "book_closure", "book", "briefing", "all", ""):
-        for dte in (today.isoformat(), month.isoformat()):
-            tries.append({"type": typ, "date": dte})
-    for body in tries:
-        try:
-            r = dps._call("POST", "/calendar", data=body)
-            t = r.text
-            try:
-                j = json.loads(t)
-                data = j.get("data")
-                print(f"{body} -> status {j.get('status')} msg {j.get('message')!r} data[{len(data) if isinstance(data, list) else type(data).__name__}] {squash(json.dumps(data[:2]) if isinstance(data, list) else str(data), 400)}")
-            except ValueError:
-                print(f"{body} -> {r.status}: {squash(t, 300)}")
-        except Exception as exc:  # noqa: BLE001
-            print(f"{body} -> FAILED {str(exc)[:160]}")
+    print("\n=== B. the payouts page")
+    try:
+        r = dps._call("GET", "/payouts")
+        txt = r.text
+        print("status", r.status, "| bytes", len(txt))
+        soup = BeautifulSoup(txt, "lxml")
+        for t in soup.find_all("table"):
+            print("TABLE:", squash(str(t), 1500))
+        for sel in soup.find_all("select"):
+            print("SELECT:", squash(str(sel), 500))
+        for inp in soup.find_all("input"):
+            if inp.get("id") or inp.get("name") in ("from", "to", "date"):
+                print("INPUT:", squash(str(inp), 250))
+        body = soup.get_text(" ", strip=True)
+        j = body.find("Payouts")
+        print("TEXT:", squash(body[j: j + 900], 1000))
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
 
-    print("\n=== D. the announcement search box: does `query` filter?")
-    for q in ("", "financial results", "board meeting", "book closure"):
+    print("\n=== C. data requests")
+    start = (today - dt.timedelta(days=30)).isoformat()
+    end = (today + dt.timedelta(days=30)).isoformat()
+    tries = [
+        ("POST", "/payouts", {"from": start, "to": end}),
+        ("POST", "/payouts", {"date_from": start, "date_to": end}),
+        ("POST", "/payouts", {"from": start, "to": end, "count": 100, "offset": 0}),
+        ("POST", "/payouts", {"symbol": "OGDC"}),
+        ("POST", "/payouts", {}),
+        ("POST", "/company/payouts", {"symbol": "OGDC"}),
+        ("GET", "/payouts?from=" + start + "&to=" + end, None),
+    ]
+    for method, path, body in tries:
         try:
-            rows, total, on_page, skipped = dps.announcements_page(today - dt.timedelta(days=45), today, kind="C", count=100, offset=0) if not q else (None, None, None, None)
-            if q:
-                r = dps._call("POST", "/announcements", data={"type": "C", "symbol": "", "query": q, "count": 100, "offset": 0, "date_from": (today - dt.timedelta(days=45)).isoformat(), "date_to": today.isoformat(), "page": "annc"})
-                rows, total, on_page, skipped = d.parse_announcement_page(r.text)
-            print(f"query {q!r}: total {total}, on page {on_page}, first titles: {[x['title'][:50] for x in (rows or [])[:3]]}")
+            r = dps._call(method, path, data=body) if method == "POST" else dps._call(method, path)
+            t = r.text
+            print(f"{method} {path} {body} -> {r.status}, {len(t)} bytes: {squash(t, 1100)}")
         except Exception as exc:  # noqa: BLE001
-            print(f"query {q!r}: FAILED {str(exc)[:160]}")
+            print(f"{method} {path} {body} -> FAILED {str(exc)[:160]}")
+
+    print("\n=== D. AGM/EOGM calendar: the next 30 days")
+    try:
+        r = dps._call("POST", "/calendar", data={"from": today.isoformat(), "to": end})
+        j = json.loads(r.text)
+        data = j.get("data") or []
+        print(len(data), "events; first 6:")
+        for e in data[:6]:
+            print("  ", json.dumps(e)[:400])
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
 
     print("\nrequests to the portal:", http.requests_to(d.HOST))
     return 0
