@@ -59,18 +59,43 @@ export function buildAlerts({ model, pf, risk, compliance, levels = [], now, pri
   if (Number.isFinite(m.vol_ratio) && m.vol_ratio >= 1.5) push({ kind: 'market', sym: 'KSE100', sub: 'vol', sev: 'watch', title: `The market is ${fx1(m.vol_ratio)} times as volatile as its yearly average`, detail: `Recent volatility ${fx1(m.vol_now)}% a year against ${fx1(m.vol_year)}% over the last year; the risk figures on the Overview already reflect it.`, to: 'overview' });
   if (Number.isFinite(m.dd_pct) && m.dd_pct <= -15) push({ kind: 'market', sym: 'KSE100', sub: 'dd', sev: 'info', title: `The KSE-100 is ${fx1(Math.abs(m.dd_pct))}% below its 52-week high`, detail: 'A weak market: check the stress tests for what a further fall would cost.', to: 'stress' });
 
+  // Company events: results in the last week, board-meeting notices, and the dates the share goes ex a payout (from the PSX announcements and payouts lists)
   const held = new Set(P.map(p => p.sym));
-  for (const ev of model.R.events || []) {
-    if (!held.has(ev.sym) || !ev.date) continue;
-    const d = days(ev.date, now);
-    if (ev.kind === 'results' && d <= 0 && d >= -7) push({ kind: 'event', sym: ev.sym, sub: `res${ev.date}`, sev: 'watch', title: `${ev.sym} announced results (${ev.date})`, detail: ev.title || '', to: 'radar' });
-    else if (ev.kind === 'board' && d >= 0 && d <= 14) push({ kind: 'event', sym: ev.sym, sub: `brd${ev.date}`, sev: d <= 3 ? 'watch' : 'info', title: `${ev.sym} board meeting ${d === 0 ? 'today' : `in ${d} day${d === 1 ? '' : 's'}`} (${ev.date})`, detail: ev.title || '', to: 'radar' });
-    else if ((ev.kind === 'dividend' || ev.kind === 'bonus' || ev.kind === 'rights') && d >= 0 && d <= 10) push({ kind: 'event', sym: ev.sym, sub: `${ev.kind}${ev.date}`, sev: 'info', title: `${ev.sym} ${ev.kind} date ${d === 0 ? 'today' : `in ${d} day${d === 1 ? '' : 's'}`} (${ev.date})`, detail: ev.title || '', to: 'radar' });
+  const evs = (model.R.events || []).filter(e => e && held.has(e.sym) && e.date);
+  const lastResults = new Map();
+  for (const e of evs) if (e.kind === 'results' && !(lastResults.get(e.sym) >= e.date)) lastResults.set(e.sym, e.date);
+  const when = d => (d === 0 ? 'today' : d > 0 ? `in ${d} day${d === 1 ? '' : 's'}` : `${-d} day${d === -1 ? '' : 's'} ago`);
+  const signed = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`;
+  for (const e of evs) {
+    const a = days(e.date, now); // 0 = announced today, negative = days ago
+    const d = e.on ? days(e.on, now) : null; // days until the meeting is held, or until the books close
+    const text = String(e.title || '');
+    if (e.kind === 'results') {
+      if (a > 0 || a < -7) continue;
+      const mv = Number.isFinite(e.since) ? `Since the day before it came out the share has moved ${signed(e.since)}${Number.isFinite(e.mkt) ? `, the market ${signed(e.mkt)}` : ''}.` : 'No session after the announcement has been recorded yet.';
+      push({ kind: 'event', sym: e.sym, sub: `res${e.date}`, sev: 'watch', title: `${e.sym} announced results (${e.date})`, detail: `${mv} Results move prices: read them before adding to or cutting the position.`, to: 'radar' });
+    } else if (e.kind === 'board') {
+      if (d !== null && d >= 0 && d <= 14) push({ kind: 'event', sym: e.sym, sub: `brd${e.date}`, sev: d <= 3 ? 'watch' : 'info', title: `${e.sym} board meeting ${when(d)} (${e.on})`, detail: `${text}. Results and dividends are usually decided at a board meeting.`, to: 'radar' });
+      else if (d === null && a <= 0 && a >= -12 && !(lastResults.get(e.sym) >= e.date)) push({ kind: 'event', sym: e.sym, sub: `brd${e.date}`, sev: 'info', title: `${e.sym} called a board meeting (notice of ${e.date})`, detail: 'Results or a dividend may follow within a week or two. The notice itself (a PDF on the PSX site) gives the date.', to: 'radar' });
+    } else if (PAYOUT_NOTE[e.kind]) {
+      const sub = `${e.kind}${e.date}${e.pct || ''}`;
+      const lc = text.charAt(0).toLowerCase() + text.slice(1);
+      const span = e.on ? `${e.on}${e.end ? ` to ${e.end}` : ''}` : '';
+      if (d !== null && d >= 0 && d <= 14) push({ kind: 'event', sym: e.sym, sub, sev: 'info', title: `${e.sym}: ${lc}; ${d <= 2 ? 'ex-date about now, ' : ''}books close ${when(d)} (${span})`, detail: PAYOUT_NOTE[e.kind], to: 'radar' });
+      else if (d !== null && d < 0 && d >= -5) push({ kind: 'event', sym: e.sym, sub, sev: 'info', title: `${e.sym} has gone ex: ${lc} (books closed ${when(d)})`, detail: 'The price fell by about the payout on the ex-date. That fall is not a loss of value.', to: 'radar' });
+      else if (a <= 0 && a >= -3 && (d === null || d > 14)) push({ kind: 'event', sym: e.sym, sub, sev: 'info', title: `${e.sym} announced ${lc} (${e.date})`, detail: d === null ? 'The book-closure dates are not announced yet.' : `Books close ${when(d)} (${span}).`, to: 'radar' });
+    }
   }
 
   out.sort((a, b) => SEV[a.sev] - SEV[b.sev] || (b.w || 0) - (a.w || 0) || a.key.localeCompare(b.key));
   return out;
 }
+
+const PAYOUT_NOTE = {
+  dividend: 'The share goes ex-dividend about two trading days before the books close, and its price falls by about the dividend. That is the cash leaving the share, not a loss of value.',
+  bonus: 'The share goes ex-bonus about two trading days before the books close. The price falls in proportion to the new shares you receive, so the value is unchanged.',
+  rights: 'Right shares let holders buy new shares at the offer price. The share goes ex-right about two trading days before the books close and its price adjusts: decide whether to subscribe or sell the right.',
+};
 
 export function fmtRule(v, unit) {
   if (!Number.isFinite(v)) return '—';

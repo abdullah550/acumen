@@ -303,6 +303,15 @@ data:
     ohlc_days: 400              # trading days of true high/low fetched day by day from the portal
     max_requests_per_run: 450   # backfill budget per run, the rest resumes next run
     min_interval_s: 1.2         # polite spacing between requests to the portal
+    events:                     # company announcements and payouts for the Risk Desk's Radar (results, board meetings, dividends, bonus, rights)
+      enabled: true
+      first_lookback_days: 35   # announcements: how far back the first run reads (about 90 a day, so about 30 requests)
+      overlap_days: 3           # later runs start this many days before the last good run
+      keep_days: 100            # how long a saved row is kept
+      page_size: 100
+      max_pages: 60             # announcements: at most this many requests per run
+      payout_lookback_days: 90  # payouts are listed newest first whatever dates are asked for: pages are read until they are older than this
+      payout_max_pages: 8
   crypto:
     # Candle sources, tried in this order for each coin (a coin is only asked of venues that list it). KuCoin is last among the
     # exchanges because its daily candle boundary is the least documented; "coingecko" keeps closes-only history as a last resort.

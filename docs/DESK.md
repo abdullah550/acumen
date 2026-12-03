@@ -32,13 +32,25 @@ Built at every refresh in `acumen/desk/`, from the stored price history. The met
 
 `risk.json` records `model.quality`: the median R² of the share regressions (about 0.16 on PSX, as expected for single shares) and the ratio of the model's portfolio volatility to the realised volatility of a test portfolio (about 1.0). Tests in `tests/test_desk.py` and `web/test/desk-*.test.mjs` pin the arithmetic: weights sum to one, risk contributions add up, scenarios reproduce a hand-computed result, stronger shocks never gain, and importing a backup twice adds nothing.
 
+## Company events (the Radar's earnings and dividend feed)
+
+Read at every refresh from the PSX data portal (`acumen/fetch/psx_events.py`, `acumen/desk/events.py`), kept in a rolling copy beside the price history so that a failed run costs nothing, and reported on the data-health line as `psx_events`.
+
+| What | Source | What the Radar does with it |
+|---|---|---|
+| Results | announcements list: titles such as "Financial Results for the Quarter Ended ..." | within a week of the announcement: **watch**, with how the share and the market have moved since the day before |
+| Board meeting | announcements list: "Board Meeting" and similar (not "Other Than Financial Results", emergent, rescheduled or in-progress ones) | a meeting date in the title: **watch** within three days, otherwise for your information; a plain notice: for your information for twelve days unless results have followed |
+| Dividend, bonus, right shares | the portal's payouts list, with the days the share transfer books close | books closing in the next 14 days, or closed in the last five: for your information, with the reminder that the price falls by about the payout when the share goes ex (about two trading days before the books close), which is not a loss of value; newly announced payouts are noted for three days |
+
+Titles are matched by wording, and wording differs between companies: a title that matches nothing is dropped, not guessed at. Dividends are not read from announcement titles at all; the payouts list gives them with their dates. The portal ignores the dates it is asked for on the payouts list and returns its latest entries newest first, so a run reads pages until it reaches announcements older than 90 days (one or two pages). The first run reads 35 days of announcements (about 90 a day, so about 30 requests); later runs read the days since the last good run plus three.
+
 ## Limits of the model
 
 * Estimates from past prices. A regime change, a halt, a circuit-breaker day or a company event is not in them.
 * Thinly traded shares have unreliable betas; they are replaced by a cautious stand-in, flagged, and the Overview says how much of the portfolio they make up.
 * Value at risk assumes bell-shaped swings. Real bad days are worse, which is why the replays and the reverse stress sit beside it.
 * Prices are the latest in the data, or live prices when they are switched on; they can be a day old.
-* Company announcements (earnings, board meetings, dividends) come from a separate feed; until it has run, the Radar says it has none rather than implying that nothing is due.
+* Company filings (results, board meetings, dividend, bonus and right-share dates) come from a separate feed (below); until it has run, the Radar says it has none rather than implying that nothing is due. A board-meeting notice gives its date only inside a PDF the pipeline does not read, so the Radar says that a meeting has been called, not when.
 * Not investment advice.
 
 ## Files
@@ -48,6 +60,7 @@ Built at every refresh in `acumen/desk/`, from the stored price history. The met
 | `acumen/desk/model.py` | factor regressions, shrinkage, covariance |
 | `acumen/desk/scenarios.py` | scenario presets, replay windows, rate assumption, propagation between factors |
 | `acumen/desk/signals.py` | per-share signals used by the Radar (z-scores, volume, drawdown, stale price) |
+| `acumen/desk/events.py`, `acumen/fetch/psx_events.py` | which company filings matter and what they are; reading and keeping them |
 | `acumen/desk/assemble.py` | assembles and validates `risk.json` |
 | `web/src/lib/desk/engine.js` | portfolio construction, risk, stress, reverse stress, liquidity (pure functions) |
 | `web/src/lib/desk/rules.js` | limits, evaluation, trade simulation, largest buy |

@@ -169,7 +169,7 @@ def build(cfg_get: Callable[..., Any], *, bars: dict[str, pd.DataFrame], rows: l
         },
         "series": series,
         "defaults": {"liquidity": d.get("liquidity") or {}, "costs": d.get("costs") or {}, "rules": d.get("rules") or {}},
-        "events": (events or {}).get("items", []), "events_asof": (events or {}).get("asof"),
+        "events": (events or {}).get("items", []), "events_asof": (events or {}).get("asof"), "events_payouts_asof": (events or {}).get("payouts_asof"),
     }
     return body
 

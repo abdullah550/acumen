@@ -53,6 +53,41 @@ def watch_html(rows: list[dict]) -> str:
     return f'<table class="tbl"><thead class="tbl__head"><tr>{head}</tr></thead><tbody class="tbl__body">{"".join(body)}</tbody></table>'
 
 
+def _paging(count: int, offset: int, total: int, shown: int) -> str:
+    first = offset + 1 if shown else 0
+    return (f'<div class="announcementsResults__header"><div>Showing  {first} to {offset + shown} of {total} entries</div><div>'
+            f'<button class="form__button prev disabled" data-offset="{offset}" data-total="{total}">Prev</button>'
+            f'<button class="form__button next" data-offset="{offset}" data-total="{total}">Next</button></div></div>')
+
+
+def annc_html(rows: list[dict], total: int, offset: int = 0, count: int = 100) -> str:
+    """The announcements table as the portal writes it: ``rows`` are ``{date, time, symbol, name, title, doc}`` (dates as ``YYYY-MM-DD``)."""
+    out = []
+    for r in rows:
+        d = dt.date.fromisoformat(r["date"])
+        day = f"{d.strftime('%b')} {d.day}, {d.year}"
+        pdf = f'<i class="icon-file-pdf"></i><a href="/download/document/{r["doc"]}.pdf" target="_blank">PDF</a>' if r.get("doc") else ""
+        out.append(f'<tr><td>{day}</td><td>{r["time"]}</td><td><a class="tbl__symbol" href="/company/{r["symbol"]}"><strong>{r["symbol"]}</strong></a></td>'
+                   f'<td><a class="tbl__symbol" href="/company/{r["symbol"]}"><strong>{escape(r["name"])}</strong></a></td><td>{escape(r["title"])} </td>'
+                   f'<td> <i class="icon-file-image"></i><a href="javascript:" data-images="{r.get("doc", 0)}-1.gif">View</a>&nbsp;&nbsp;&nbsp;{pdf}</td></tr>')
+    head = ('<thead class="tbl__head"><tr><th style="width: 110px;">DATE</th><th style="width: 70px;">TIME</th><th style="width: 100px;">SYMBOL</th>'
+            '<th style="width: 200px;">NAME</th><th>TITLE</th><th style="width: 130px;"> </th></tr></thead>')
+    return f'{_paging(count, offset, total, len(rows))}<div class="tbl__wrapper"><table class="tbl" id="announcementsTable">{head}<tbody class="tbl__body">{"".join(out)}</tbody></table></div>'
+
+
+def payouts_html(rows: list[dict], total: int, offset: int = 0, count: int = 100) -> str:
+    """The payouts table as the portal writes it: ``rows`` are ``{symbol, name, sector, text, date, time, closure}``; ``closure`` is the cell's text as the portal shows it."""
+    out = []
+    for r in rows:
+        d = dt.date.fromisoformat(r["date"])
+        when = f"{d.strftime('%B')} {d.day}, {d.year} {r['time']}"
+        out.append(f'<tr><td><a class="tbl__symbol" href="/company/{r["symbol"]}"><strong>{r["symbol"]}</strong></a></td><td>{escape(r["name"])}</td><td>{escape(r["sector"])}</td>'
+                   f'<td> {escape(r["text"])} </td><td>{when}</td><td>{escape(r["closure"])} </td></tr>')
+    head = ('<thead class="tbl__head"><tr><th style="width: 100px;">Symbol</th><th>Company</th><th>Sector</th><th>Dividend Announcement</th>'
+            '<th>Date / Time of Announcement</th><th>Book Closure Date</th></tr></thead>')
+    return f'{_paging(count, offset, total, len(rows))}<div class="tbl__wrapper"><table class="tbl" id="announcementsTable">{head}<tbody class="tbl__body">{"".join(out)}</tbody></table></div>'
+
+
 class World:
     """Raw market history for ``n`` fake symbols over the weekdays ending ``end``."""
 
@@ -64,6 +99,19 @@ class World:
         self.dates = [d for d in (end - dt.timedelta(days=k) for k in range(int(days * 7 / 5) + 10)) if d.weekday() < 5 and d not in self.holidays][:days][::-1]
         self.bonus = bonus or {}  # {(symbol, date): factor}  e.g. 1/1.2 for a 20% bonus issue
         self.rows: dict[dt.date, dict[str, dict]] = {}
+        # What the portal lists about companies, with days counted from "today" (the cutoff, or the last day of prices), newest first as the portal lists them
+        self.filings: list[dict] = [
+            {"day": 0, "time": "4:10 PM", "symbol": "TST01", "name": "Test Company TST01", "title": "Board Meeting", "doc": 300010},
+            {"day": -1, "time": "5:25 PM", "symbol": "TST00", "name": "Test Company TST00", "title": "Financial Results for the Quarter Ended September 30, 2026", "doc": 300009},
+            {"day": -1, "time": "12:21 PM", "symbol": "TST02", "name": "Test Company TST02", "title": "Board Meeting Other Than Financial Results", "doc": 300008},
+            {"day": -2, "time": "11:02 AM", "symbol": "TST03", "name": "Test Company TST03", "title": "Transmission of Quarterly Report for the Period Ended September 30, 2026", "doc": 300007},
+            {"day": -3, "time": "3:28 PM", "symbol": "MCBIM-FUNDS", "name": "MCBIM-FUNDS", "title": "PAKISTAN CASH MANAGEMENT FUND (PCF) Daily Dividend Distribution for 30-NOV-26", "doc": 300006},
+        ]
+        self.payouts: list[dict] = [  # "close": the book closure from and to, in days from today; "iso": whether the portal writes it as 2026-11-20 or as 20/11/2026
+            {"day": -3, "time": "11:54 AM", "symbol": "TST00", "name": "Test Company TST00", "sector": "COMMERCIAL BANKS", "text": "50% (i) (D)", "close": (5, 6), "iso": True},
+            {"day": -20, "time": "3:40 PM", "symbol": "TST01", "name": "Test Company TST01", "sector": "CEMENT", "text": "10% (B)", "close": (-2, -1), "iso": False},
+            {"day": -60, "time": "1:05 PM", "symbol": "TST02", "name": "Test Company TST02", "sector": "FERTILIZER", "text": "0 (R)", "close": None, "iso": True},
+        ]
         self.missing_days: set[dt.date] = set()  # days the history route wrongly returns empty (outage-like)
         self.lagging: set[dt.date] = set()  # days the history route has not published yet although the live market watch has them
         self.cutoff: dt.date | None = None  # the portal does not know days after this one (lets a test reveal data day by day)
@@ -156,6 +204,35 @@ class World:
             return ok(day_html(rows) if rows else "<table class='tbl'><thead></thead><tbody></tbody></table>")
 
         s.post(r"dps\.psx\.com\.pk/historical", guard(hist))
+
+        def today() -> dt.date:
+            return self.cutoff or self.end
+
+        def annc(call):
+            q = call["data"]
+            lo, hi = q["date_from"], q["date_to"]
+            rows = [{**r, "date": (today() + dt.timedelta(days=r["day"])).isoformat()} for r in self.filings]
+            rows = [r for r in rows if lo <= r["date"] <= hi and (not q.get("symbol") or r["symbol"] == q["symbol"]) and q.get("type", "C") == "C"]
+            n, off = int(q.get("count", 25)), int(q.get("offset", 0))
+            return ok(annc_html(rows[off:off + n], len(rows), off, n))
+
+        def pays(call):
+            q = call["data"]
+            rows = []
+            for r in self.payouts:  # the real portal ignores from and to
+                if q.get("symbol") and r["symbol"] != q["symbol"]:
+                    continue
+                if r["close"]:
+                    a, b = (today() + dt.timedelta(days=k) for k in r["close"])
+                    cell = f"{a.isoformat()} - {b.isoformat()}" if r["iso"] else f"{a.strftime('%d/%m/%Y')} - {b.strftime('%d/%m/%Y')}"
+                else:
+                    cell = "-"
+                rows.append({**r, "date": (today() + dt.timedelta(days=r["day"])).isoformat(), "closure": cell})
+            n, off = int(q.get("count", 50)), int(q.get("offset", 0))
+            return ok(payouts_html(rows[off:off + n], len(rows), off, n))
+
+        s.post(r"dps\.psx\.com\.pk/announcements", guard(annc))
+        s.post(r"dps\.psx\.com\.pk/payouts", guard(pays))
         if tv:
             s.post(r"scanner\.tradingview\.com/pakistan/scan", lambda c: ok(self.tv_json(c["json"]["columns"])))
         else:
