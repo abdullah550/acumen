@@ -242,6 +242,98 @@ def parse_announcements(html: str) -> list[dict[str, Any]]:
     return parse_announcement_page(html)[0]
 
 
+_LONG_DATE_RX = re.compile(r"([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})")
+_CLOSURE_DATE_RX = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4}")
+
+
+def _long_datetime(text: str) -> tuple[str | None, str | None]:
+    """``"November 27, 2026 5:25 PM"`` -> ``("2026-11-27", "17:25")``; either part is ``None`` when it is not there."""
+    m = _LONG_DATE_RX.search(text or "")
+    if not m:
+        return None, None
+    date = None
+    for fmt in ("%B %d %Y", "%b %d %Y"):
+        try:
+            date = dt.datetime.strptime(f"{m.group(1)} {m.group(2)} {m.group(3)}", fmt).date().isoformat()
+            break
+        except ValueError:
+            continue
+    return date, _announcement_time(text[m.end():])
+
+
+def _closure_dates(text: str) -> tuple[str | None, str | None]:
+    """A book-closure cell (``"2026-11-20 - 2026-11-27"`` or ``"20/11/2026 - 27/11/2026"``, day first) -> ``(first day, last day)`` as ISO dates, or ``(None, None)``."""
+    days: list[str] = []
+    for s in _CLOSURE_DATE_RX.findall(text or ""):
+        try:
+            days.append(dt.datetime.strptime(s, "%Y-%m-%d" if "-" in s else "%d/%m/%Y").date().isoformat())
+        except ValueError:
+            continue
+    if not days:
+        return None, None
+    first, last = days[0], days[-1]
+    return first, max(first, last)
+
+
+_PAYOUT_COLUMNS = (("symbol", ("symbol", "code")), ("name", ("company", "name")), ("sector", ("sector",)), ("closure", ("bookclosure", "closure")),
+                   ("when", ("date", "time")), ("text", ("dividend", "payout", "announcement", "detail")))
+_PAYOUT_ORDER = ("symbol", "name", "sector", "text", "when", "closure")  # the page's own order, used when a header cannot be read
+
+
+def _payout_key(th: Any) -> str:
+    text = re.sub(r"[^a-z]", "", str(th.get("data-name") or th.get_text(" ", strip=True)).lower())
+    for key, words in _PAYOUT_COLUMNS:
+        if any(text.startswith(w) for w in words):
+            return key
+    return text
+
+
+def parse_payout_page(html: str) -> tuple[list[dict[str, Any]], int | None, int, list[str]]:
+    """One page of ``POST /payouts``: ``(rows, entries the portal lists in all, rows on the page, why unreadable rows were skipped)``.
+
+    A row is ``{symbol, name, sector, text, date, time, from, to}``: ``text`` is the dividend cell as the portal shows it (``"50% (i) (D)"``,
+    ``"10% (B)"``, ``"0 (R)"``), ``date`` and ``time`` say when it was announced, and ``from`` and ``to`` are the first and last day of the
+    book closure (``None`` when none is announced yet). Raises :class:`ParseError` when rows come back and none can be read.
+    """
+    soup = BeautifulSoup(html, "lxml")
+    m = _TOTAL_RX.search(soup.get_text(" ", strip=True))
+    total = int(m.group(1).replace(",", "")) if m else None
+    table = soup.find("table")
+    if table is None:
+        return [], total, 0, []
+    head = table.find("thead")
+    keys = [_payout_key(th) for th in head.find_all("th")] if head else []
+    body = table.find("tbody")
+    trs = body.find_all("tr") if body else table.find_all("tr")[1:]
+    seen_rows = 0
+    skipped: list[str] = []
+    out: list[dict[str, Any]] = []
+    for tr in trs:
+        tds = tr.find_all("td", recursive=False)
+        if len(tds) < 4:
+            continue
+        seen_rows += 1
+        cells: dict[str, Any] = {}
+        for i, td in enumerate(tds):
+            key = keys[i] if i < len(keys) else _PAYOUT_ORDER[i] if i < len(_PAYOUT_ORDER) else f"c{i}"
+            cells.setdefault(key, td)
+
+        def cell(name: str) -> str:
+            return " ".join(cells[name].get_text(" ", strip=True).split()) if name in cells else ""
+
+        sym = cell("symbol").upper()
+        date, time_ = _long_datetime(cell("when"))
+        text = cell("text")
+        if not (SYMBOL_RX.match(sym) and date and text):
+            skipped.append(f"symbol {sym!r}, date {date}, text {text[:60]!r}")
+            continue
+        first, last = _closure_dates(cell("closure"))
+        out.append({"symbol": sym, "name": cell("name"), "sector": cell("sector"), "text": text, "date": date, "time": time_, "from": first, "to": last})
+    if seen_rows and not out:
+        raise ParseError(f"{seen_rows} payout rows came back and none could be read (columns: {', '.join(keys) or 'none named'})")
+    return out, total, seen_rows, skipped
+
+
 def parse_indices(html: str) -> dict[str, dict[str, float | None]]:
     """``{code: {current, high, low, change, pct}}`` from ``/indices``."""
     soup = BeautifulSoup(html, "lxml")
@@ -423,6 +515,18 @@ class Dps:
 
     def announcements(self, date_from: dt.date, date_to: dt.date, **kw: Any) -> list[dict[str, Any]]:
         return self.announcements_page(date_from, date_to, **kw)[0]
+
+    def payouts_page(self, date_from: dt.date, date_to: dt.date, *, symbol: str = "", count: int = 100, offset: int = 0) -> tuple[list[dict[str, Any]], int | None, int, list[str]]:
+        """One page of dividends, bonus and right shares, newest announcement first: see :func:`parse_payout_page`.
+
+        Measured on the live portal (2026-12-02): the dates are accepted and ignored, the list is always the portal's latest entries (about 765 of
+        them, years of history for one symbol), and a request with no parameters is refused. The dates are sent anyway so that the request looks
+        like the page's own, and in case the portal starts to use them.
+        """
+        body: dict[str, Any] = {"from": date_from.isoformat(), "to": date_to.isoformat(), "count": count, "offset": offset}
+        if symbol:
+            body["symbol"] = symbol
+        return parse_payout_page(self._call("POST", "/payouts", data=body).text)
 
     def eod(self, symbol: str) -> pd.DataFrame:
         payload = self._call("GET", f"/timeseries/eod/{symbol}").json()

@@ -10,6 +10,7 @@ import pytest
 from acumen import cli, crypto_box
 from acumen.config import load_config
 from acumen.fetch import psx_dps
+from acumen.store import HistoryStore
 from tests.fake_world import Worlds
 
 CONFIG = """\
@@ -72,6 +73,22 @@ def test_the_site_says_which_sources_worked(refreshed):
     meta = site_meta(refreshed.site)
     assert {s["id"] for s in meta["sources"]} >= {"psx_portal", "yahoo_fx", "coingecko", "fred"}
     assert all(s["ok"] for s in meta["sources"])
+
+
+def test_a_refresh_carries_company_events_to_the_risk_file(refreshed):
+    meta = site_meta(refreshed.site)
+    assert {"psx_events"} <= {s["id"] for s in meta["sources"]} and all(s["ok"] for s in meta["sources"] if s["id"] == "psx_events")
+    risk = json.loads((refreshed.site / meta["files"]["risk"]).read_text())
+    ev = risk["events"]
+    assert risk["events_asof"] and risk["events_payouts_asof"]
+    assert {e["kind"] for e in ev} == {"results", "board", "dividend", "bonus"}  # not the fund's notice, the printed report or the other-business meeting
+    assert {e["sym"] for e in ev} <= {s["sym"] for s in risk["shares"]}
+    div = next(e for e in ev if e["kind"] == "dividend")
+    assert div["on"] > div["date"] and div["end"] >= div["on"] and div["pct"] == 50.0 and div["title"] == "Cash dividend 50% (1st interim)"
+    assert [e["date"] for e in ev] == sorted((e["date"] for e in ev), reverse=True)
+    res = next(e for e in ev if e["kind"] == "results")
+    assert "since" in res and res["doc"]  # how the share has moved since the day before, and the notice to open
+    assert HistoryStore(refreshed.store).load_json("psx_events")["asof"] == risk["events_asof"]  # the rolling copy is kept with the history
 
 
 def test_a_second_refresh_reuses_the_stored_history(refreshed):

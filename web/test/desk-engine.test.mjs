@@ -198,7 +198,16 @@ test('the largest purchase that creates no new breach sits exactly on the bounda
 
 /* ------------------------------------------------------------------ radar */
 test('the radar turns unusual readings on holdings into alerts, worst first, and ignores shares that are not held', () => {
-  const mm = E.indexModel({ ...R, shares: R.shares.map(s => (s.sym === 'AAA' ? { ...s, sig: { z1: -4, rvol: 6, vr: 2, lo: 1, dd: -45, stale: 0, z0: 0 } } : s.sym === 'CCC' ? { ...s, sig: { stale: 7, z0: 12 } } : s.sym === 'BBB' ? { ...s, sig: { z1: 3, dd: -30, lo: 0 } } : { ...s, sig: { z1: 3 } })), market: { ...R.market, vol_ratio: 1.7, dd_pct: -18 }, events: [{ sym: 'AAA', kind: 'results', date: '2026-10-28', title: 'Financial results' }, { sym: 'DDD', kind: 'board', date: '2026-11-03', title: 'Board meeting' }, { sym: 'ZZZ', kind: 'results', date: '2026-10-29' }] });
+  const mm = E.indexModel({ ...R, shares: R.shares.map(s => (s.sym === 'AAA' ? { ...s, sig: { z1: -4, rvol: 6, vr: 2, lo: 1, dd: -45, stale: 0, z0: 0 } } : s.sym === 'CCC' ? { ...s, sig: { stale: 7, z0: 12 } } : s.sym === 'BBB' ? { ...s, sig: { z1: 3, dd: -30, lo: 0 } } : { ...s, sig: { z1: 3 } })), market: { ...R.market, vol_ratio: 1.7, dd_pct: -18 }, events: [
+    { sym: 'AAA', kind: 'results', date: '2026-10-28', title: 'Financial Results for the Quarter Ended September 30, 2026', since: -6.2, mkt: 0.5 },
+    { sym: 'BBB', kind: 'board', date: '2026-10-20', title: 'Board Meeting' }, { sym: 'BBB', kind: 'results', date: '2026-10-26', title: 'Financial Results for the Year Ended June 30, 2026' },
+    { sym: 'DDD', kind: 'board', date: '2026-10-27', title: 'Board Meeting' },
+    { sym: 'CCC', kind: 'board', date: '2026-10-29', on: '2026-11-02', title: 'Notice of Board Meeting to be held on November 2, 2026' },
+    { sym: 'CCC', kind: 'dividend', date: '2026-10-25', title: 'Cash dividend 50% (1st interim)', on: '2026-11-06', end: '2026-11-07', pct: 50 },
+    { sym: 'AAA', kind: 'bonus', date: '2026-10-01', title: 'Bonus shares 10%', on: '2026-10-27', end: '2026-10-28', pct: 10 },
+    { sym: 'DDD', kind: 'rights', date: '2026-10-29', title: 'Right shares' },
+    { sym: 'CCC', kind: 'dividend', date: '2026-08-01', title: 'Cash dividend 10% (final)', on: '2026-09-01', pct: 10 },
+    { sym: 'ZZZ', kind: 'results', date: '2026-10-29', title: 'Financial Results' }] });
   const pf = E.buildPortfolio(lots.map(l => (l.sym === 'AAA' ? { ...l, stop: 150 } : l.sym === 'DDD' ? { ...l, cost: 700 } : l)), 100000, mm);
   const risk = E.portfolioRisk(mm, pf);
   const comp = U.evaluate({ model: mm, pf, rules, risk });
@@ -220,7 +229,17 @@ test('the radar turns unusual readings on holdings into alerts, worst first, and
   assert.equal(kinds('market').length, 2);
   assert.deepEqual(kinds('limit').map(a => a.sub).sort(), ['max_position_pct', 'max_sector_pct'], 'a limit alert for each breach and nothing for rules that hold');
   assert.ok(kinds('limit').every(a => a.sev === 'alert'));
-  assert.deepEqual(kinds('event').map(a => a.sym).sort(), ['AAA', 'DDD']);
+  const evs = kinds('event');
+  const ev = (sym, p) => evs.find(a => a.sym === sym && a.sub.startsWith(p));
+  assert.equal(evs.length, 7, 'results, two board notices, a book closure ahead, one that just passed, a rights notice; not an unheld share, not an old payout');
+  assert.equal(ev('AAA', 'res').sev, 'watch'); assert.match(ev('AAA', 'res').detail, /moved −6\.2%, the market \+0\.5%/);
+  assert.ok(ev('BBB', 'res') && !ev('BBB', 'brd'), 'once the results are out, the earlier board notice adds nothing');
+  assert.equal(ev('DDD', 'brd').sev, 'info'); assert.match(ev('DDD', 'brd').title, /called a board meeting/);
+  assert.equal(ev('CCC', 'brd').sev, 'watch', 'a meeting three days away'); assert.match(ev('CCC', 'brd').title, /in 3 days \(2026-11-02\)/);
+  assert.match(ev('CCC', 'dividend').title, /cash dividend 50% \(1st interim\); books close in 7 days \(2026-11-06 to 2026-11-07\)/); assert.match(ev('CCC', 'dividend').detail, /not a loss of value/);
+  assert.match(ev('AAA', 'bonus').title, /has gone ex: bonus shares 10% \(books closed 3 days ago\)/);
+  assert.match(ev('DDD', 'rights').title, /announced right shares/); assert.match(ev('DDD', 'rights').detail, /not announced yet/);
+  assert.ok(!evs.some(a => a.sym === 'ZZZ'));
   assert.ok(new Set(al.map(a => a.key)).size === al.length, 'every alert has its own key');
   assert.deepEqual(A.digest(al), { alert: al.filter(a => a.sev === 'alert').length, watch: al.filter(a => a.sev === 'watch').length, info: al.filter(a => a.sev === 'info').length });
 });

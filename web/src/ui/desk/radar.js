@@ -84,15 +84,31 @@ function levelsSection(ctx, ui, c) {
 }
 
 /* ------------------------------------------------------------------ company events */
+const EVENT_KIND = { results: 'Results', board: 'Board meeting', dividend: 'Cash dividend', bonus: 'Bonus shares', rights: 'Right shares' };
+const signed = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`;
+
 function eventsSection(ctx, c) {
   const held = new Set(c.pf.positions.map(p => p.sym));
   const R = ctx.R;
-  const ev = (R.events || []).filter(e => held.has(e.sym)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const KIND = { results: 'Results', board: 'Board meeting', dividend: 'Dividend', bonus: 'Bonus shares', rights: 'Right shares' };
-  return h('section', { class: 'stack' }, sectionTitle('Company events for what you hold', R.events_asof ? chip(`Announcements to ${F.date(R.events_asof, { year: true })}`, 'outline') : null, 'Results, board meetings and dividends announced on the Pakistan Stock Exchange.'),
-    card({ flush: ev.length > 0, body: ev.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Date'), h('th', { scope: 'col' }, 'Share'), h('th', { scope: 'col' }, 'Event'), h('th', { scope: 'col' }, 'Announcement'))),
-      h('tbody', null, ...ev.slice(0, 25).map(e => h('tr', null, h('td', null, F.date(e.date, { year: true })), h('td', null, h('b', { class: 'sym' }, e.sym)), h('td', null, KIND[e.kind] || e.kind), h('td', { class: 'wrap muted' }, e.title || ''))))))
-      : R.events_asof ? noteLine('No announcements for your holdings in the period covered.') : noteLine('Company announcements are not in this data yet. Until they are, the radar cannot warn you about results or board meetings; check the PSX website for them.') }));
+  const today = String(c.today || '').slice(0, 10);
+  const away = iso => Math.round((Date.parse(iso.slice(0, 10) + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
+  const when = d => (d === 0 ? 'today' : d > 0 ? `in ${d} day${d === 1 ? '' : 's'}` : `${-d} day${d === -1 ? '' : 's'} ago`);
+  const payout = e => e.kind === 'dividend' || e.kind === 'bonus' || e.kind === 'rights';
+  const key = e => (payout(e) && e.on ? e.on : e.date); // what is coming sorts above what has been, as a calendar would
+  const ev = (R.events || []).filter(e => held.has(e.sym)).sort((a, b) => String(key(b)).localeCompare(String(key(a))) || String(b.date).localeCompare(String(a.date)));
+  const detail = e => {
+    const lines = [h('div', null, e.title || '')];
+    if (e.kind === 'results' && Number.isFinite(e.since)) lines.push(h('div', { class: 'muted' }, `Since the day before: ${signed(e.since)}${Number.isFinite(e.mkt) ? ` (market ${signed(e.mkt)})` : ''}`));
+    if (e.kind === 'board' && e.on) lines.push(h('div', { class: 'muted' }, `Meeting on ${F.date(e.on, { year: true })} (${when(away(e.on))})`));
+    if (payout(e)) lines.push(h('div', { class: 'muted' }, e.on ? `Books close ${F.date(e.on, { year: true })}${e.end ? ` to ${F.date(e.end, { year: true })}` : ''} (${when(away(e.on))})` : 'Book closure not announced yet'));
+    if (e.doc) lines.push(h('div', null, h('a', { href: `https://dps.psx.com.pk/download/document/${encodeURIComponent(e.doc)}.pdf`, target: '_blank', rel: 'noopener' }, 'Notice (PDF)')));
+    return lines;
+  };
+  const upto = [R.events_asof, R.events_payouts_asof].filter(Boolean).sort()[0]; // the older of the two lists: the honest "up to"
+  return h('section', { class: 'stack' }, sectionTitle('Company events for what you hold', upto ? chip(`Filings to ${F.date(upto, { year: true })}`, 'outline') : null, 'Results and board-meeting notices from the last month, and dividends, bonus and right shares announced in the last month or still to come, from the Pakistan Stock Exchange.'),
+    card({ flush: ev.length > 0, body: ev.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Announced'), h('th', { scope: 'col' }, 'Share'), h('th', { scope: 'col' }, 'Event'), h('th', { scope: 'col' }, 'Detail'))),
+      h('tbody', null, ...ev.slice(0, 30).map(e => h('tr', null, h('td', null, F.date(e.date, { year: true })), h('td', null, h('b', { class: 'sym' }, e.sym)), h('td', null, EVENT_KIND[e.kind] || e.kind), h('td', { class: 'wrap' }, ...detail(e)))))))
+      : upto ? noteLine('Nothing filed by the companies you hold in the period covered.') : noteLine('Company announcements are not in this data yet. Until they are, the radar cannot warn you about results, board meetings or dividends; check the PSX website for them.') }));
 }
 
 /* ------------------------------------------------------------------ the log */
@@ -119,6 +135,6 @@ function watchesSection() {
       li('Liquidity: no price for 5 or more days, or no trading on 8 of the last 20 days.'),
       li('Exposure: two holdings that move almost as one (correlation 0.85 or more) and together are 15% or more of the portfolio.'),
       li('The market: volatility 1.5 times its yearly average, or the KSE-100 15% or more below its 52-week high.'),
-      li('Company events: results in the last week, board meetings in the next two weeks, dividend and bonus dates in the next ten days, when the announcements are in the data.')));
+      li('Company events: results in the last week (with how the share has moved since), board-meeting notices, and book closures for dividends, bonus and right shares in the next two weeks and the last five days, when the filings are in the data.')));
 }
 
