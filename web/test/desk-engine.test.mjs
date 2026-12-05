@@ -174,6 +174,23 @@ test('a trade is checked before and after: it can break a rule that held, worsen
   const worse = U.simulateTrade({ model, lots, cash: 100000, rules, trade: { sym: 'DDD', side: 'buy', qty: 200, price: 400 } });
   assert.equal(worse.ok, false); assert.equal(worse.newBreaches.some(r => r.id === 'max_position_pct'), false);
   assert.ok(worse.worse.some(r => r.id === 'max_position_pct'));
+  // another share already over the limit does not hide a second one going over it, nor a deeper breach of the first
+  const two = [{ id: 'a', sym: 'AAA', qty: 1000, cost: 90 }, { id: 'd', sym: 'DDD', qty: 20, cost: 380 }];
+  const second = U.simulateTrade({ model, lots: two, cash: 100000, rules: U.resolveLimits({ ...R.defaults.rules, min_positions: 1 }, {}), trade: { sym: 'DDD', side: 'buy', qty: 60, price: 400 } });
+  assert.equal(second.newBreaches.some(r => r.id === 'max_position_pct'), false, 'the rule was broken already (AAA is 50%)');
+  assert.ok(second.over.some(o => o.id === 'max_position_pct' && o.item === 'DDD' && o.why === 'new'), 'DDD newly goes over the limit');
+  assert.equal(second.ok, false);
+  assert.ok(U.blockers(second).length >= 1);
+  // so the largest buy of a share that is already over the size limit is none, and of another share stops where that share would reach the limit
+  const rl = U.resolveLimits({ ...R.defaults.rules, min_positions: 1 }, {});
+  const more = U.maxBuy({ model, lots: two, cash: 100000, rules: rl, sym: 'AAA', price: 100 });
+  assert.equal(more.qty, 0); assert.equal(more.binding, 'max_position_pct');
+  const other = U.maxBuy({ model, lots: [two[0]], cash: 100000, rules: rl, sym: 'DDD', price: 400 });
+  const navTwo = E.buildPortfolio([two[0]], 100000, model).nav;
+  assert.ok(other.qty > 0 && other.qty * 400 <= 0.10 * navTwo + 400, `the new share stays at the size limit: ${other.qty} shares of ${navTwo}`);
+  assert.equal(other.binding, 'max_position_pct');
+  const deeper = U.simulateTrade({ model, lots: [...two, { id: 'b', sym: 'BBB', qty: 100, cost: 200 }], cash: 100000, rules: U.resolveLimits({ ...R.defaults.rules, min_positions: 1 }, {}), trade: { sym: 'DDD', side: 'buy', qty: 1, price: 400 } });
+  assert.ok(deeper.over.every(o => o.why !== 'deeper' || o.item !== 'AAA'), 'buying another share does not deepen AAA');
   // selling the oversized holding fixes the position limit
   const set = [{ id: 'a', sym: 'AAA', qty: 1000, cost: 90 }, { id: 'b', sym: 'BBB', qty: 300, cost: 210 }, { id: 'd', sym: 'DDD', qty: 100, cost: 380 }];
   const wide = U.resolveLimits({ ...R.defaults.rules, max_position_pct: 30, min_positions: 1 }, {});

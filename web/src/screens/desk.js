@@ -11,6 +11,8 @@ import { overviewTab } from '../ui/desk/overview.js';
 import { stressTab } from '../ui/desk/stress.js';
 import { limitsTab } from '../ui/desk/limits.js';
 import { radarTab } from '../ui/desk/radar.js';
+import { optimizerTab } from '../ui/desk/optimizer.js';
+import { attributionTab } from '../ui/desk/attribution.js';
 import * as A from '../lib/desk/radar.js';
 import * as E from '../lib/desk/engine.js';
 
@@ -18,7 +20,7 @@ import * as E from '../lib/desk/engine.js';
    browser only. The risk model (risk.json) is built by the data refresh; everything else is computed here from the two. */
 
 const SUB = 'How risky is your portfolio, what would a crash do to it, are you inside your own limits, and what needs a look today. Your holdings stay in this browser.';
-const TABS = { overview: overviewTab, holdings: holdingsTab, stress: stressTab, limits: limitsTab, radar: radarTab };
+const TABS = { overview: overviewTab, holdings: holdingsTab, stress: stressTab, limits: limitsTab, optimize: optimizerTab, attribution: attributionTab, radar: radarTab };
 
 export default async function render(route) {
   if (!(D.meta && D.meta.files && D.meta.files.risk)) {
@@ -60,7 +62,7 @@ export default async function render(route) {
       const c = ctx.calc();
       const nBreach = c.compliance.summary.breach; const dg = A.digest(c.alerts);
       const narrow = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
-      const items = [{ value: 'overview', label: 'Overview' }, { value: 'holdings', label: 'Holdings' }, { value: 'stress', label: narrow ? 'Stress' : 'Stress tests' }, { value: 'limits', label: nBreach ? (narrow ? `Limits · ${nBreach}` : `Limits (${nBreach} over)`) : 'Limits' }, { value: 'radar', label: dg.alert + dg.watch ? `${narrow ? 'Radar' : 'Risk Radar'} (${dg.alert + dg.watch})` : narrow ? 'Radar' : 'Risk Radar' }];
+      const items = [{ value: 'overview', label: 'Overview' }, { value: 'holdings', label: 'Holdings' }, { value: 'stress', label: narrow ? 'Stress' : 'Stress tests' }, { value: 'limits', label: nBreach ? (narrow ? `Limits · ${nBreach}` : `Limits (${nBreach} over)`) : 'Limits' }, { value: 'optimize', label: narrow ? 'Optimize' : 'Optimizer' }, { value: 'attribution', label: narrow ? 'Why' : 'Attribution' }, { value: 'radar', label: dg.alert + dg.watch ? `${narrow ? 'Radar' : 'Risk Radar'} (${dg.alert + dg.watch})` : narrow ? 'Radar' : 'Risk Radar' }];
       remember(c);
       replace(tabsHost, tabs(items, cur, v => ui.go(v)));
       replace(host, TABS[cur](ctx, ui));

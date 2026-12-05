@@ -42,6 +42,12 @@
 .dk-rule-c { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; min-width: 132px; }
 .dk-rule.off .dk-rule-m b { color: var(--ink-3); }
 .dk-items { gap: 6px; }
+.dk-opt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); align-items: start; }
+.dk-opt-add { align-items: end; gap: var(--s-3); }
+.dk-opt-add .field { margin: 0; }
+.dk-size { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(100px, 1fr) minmax(100px, 1fr) minmax(150px, 1.3fr); gap: var(--s-3); align-items: start; }
+.tbl tr.tfoot td { border-top: 2px solid var(--line); padding-top: 10px; }
+.dk-pad { padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
 .dk-trade { display: grid; grid-template-columns: minmax(120px, 1.2fr) auto minmax(100px, 1fr) minmax(100px, 1fr); gap: var(--s-3); align-items: end; }
 
 /* stress */
@@ -80,7 +86,7 @@ details.dk-muted > summary { padding: 12px 16px; cursor: pointer; font-weight: 5
   .dk-cell .dk-bar { display: none; }
   .dk-rule { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .dk-rule-c { flex-direction: row; align-items: flex-end; justify-content: space-between; width: 100%; min-width: 0; }
-  .dk-trade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dk-trade, .dk-size { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dk-sc-fields { grid-template-columns: minmax(0, 1fr); }
   .dk-levelform { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dk-levelform .btn { grid-column: 1 / -1; }

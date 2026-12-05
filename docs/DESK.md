@@ -1,6 +1,6 @@
 # Risk Desk
 
-The Risk Desk is Acumen's version of what a professional portfolio-risk platform does, scaled to one person holding Pakistan Stock Exchange (PSX) shares. It is modelled on the parts of BlackRock's Aladdin that apply to an equity portfolio: a factor risk model, stress testing, compliance limits with a pre-trade check, and risk monitoring. It does not trade, connect to a broker or move money.
+The Risk Desk is Acumen's version of what a professional portfolio-risk platform does, scaled to one person holding Pakistan Stock Exchange (PSX) shares. It is modelled on the parts of BlackRock's Aladdin that apply to an equity portfolio: a factor risk model, stress testing, compliance limits with a pre-trade check, risk monitoring, portfolio construction (the optimizer and position sizing) and performance attribution. It does not trade, connect to a broker or move money.
 
 Nothing about the person's holdings leaves their browser. The build publishes one shared file, `risk.json` (the risk model: how each share has moved with the market, the rupee and its sector). Everything else is computed in the browser from that file plus the holdings kept in `localStorage` (key `acumen.desk.v1`).
 
@@ -12,6 +12,8 @@ Nothing about the person's holdings leaves their browser. The build publishes on
 | Stress testing and scenario analysis | **Stress tests** tab: market crash, rate shock, rupee shock, your own mix; the worst past weeks, months and quarters replayed; reverse stress (what it takes to lose X%); liquidity (days to sell) | `acumen/desk/scenarios.py`, `engine.js` |
 | Compliance and pre-trade checks | **Limits** tab: your own limits (largest position, sector, cash, number of holdings, volatility, value at risk, beta, loss in a 20% market fall, days to sell, minimum daily trading, excluded shares), a before-and-after check of any trade, and "the largest buy that breaks nothing" | `web/src/lib/desk/rules.js` |
 | Monitoring and alerts | **Risk Radar** tab: limits breached or close, unusual moves and volume, extreme readings, drawdowns, losses against cost, stale or thin prices, your own price levels, clusters of shares moving together, the market regime, and an alert history with when each alert first appeared | `web/src/lib/desk/radar.js`, `acumen/desk/signals.py` |
+| Portfolio construction and position sizing | **Optimizer** tab: the mix of the shares you choose that has the least risk, balanced risk, equal weight or the best return for your own views, inside your limits; the trade list with costs; how many shares one new position can be | `web/src/lib/desk/optimize.js`, `web/src/ui/desk/optimizer.js` |
+| Performance attribution | **Attribution** tab: why the portfolio gained or lost over a day to a year or since you bought (the market, the rupee, sector moves, the shares themselves), and the gap to a market proxy by sector weight and share picking | `web/src/lib/desk/attribution.js`, `web/src/ui/desk/attribution.js` |
 | Holdings book | **Holdings** tab: paste from a broker statement or spreadsheet, add or edit lots, cash, CSV and JSON export, JSON restore | `web/src/lib/desk/book.js` |
 
 Parts of Aladdin that do not apply to a person's PSX share portfolio, and are not built: trade accounting and settlement, the data cloud and APIs, multi-asset bond and derivative analytics, climate and ESG analytics, order management across funds, and the Copilot assistant for institutions.
@@ -32,6 +34,27 @@ Built at every refresh in `acumen/desk/`, from the stored price history. The met
 
 `risk.json` records `model.quality`: the median R² of the share regressions (about 0.16 on PSX, as expected for single shares) and the ratio of the model's portfolio volatility to the realised volatility of a test portfolio (about 1.0). Tests in `tests/test_desk.py` and `web/test/desk-*.test.mjs` pin the arithmetic: weights sum to one, risk contributions add up, scenarios reproduce a hand-computed result, stronger shocks never gain, and importing a backup twice adds nothing.
 
+## The optimizer and position sizing
+
+All in the browser (`optimize.js`), from the same risk model. Weights are fractions of the portfolio's value, cash included. The optimizer chooses weights for the shares in its table (your holdings, plus any you add) and nothing else.
+
+* **Aims:** *lowest risk* minimises the portfolio variance; *balanced risk* gives every share the same risk contribution (risk parity); *steadier shares more* weights by one over volatility; *equal weight*; *best return for my views* maximises the return you type in per share for a volatility you choose (bisection on the risk aversion). The tool has no forecasts of its own: Acumen found no reliable edge in predicting returns, so a views mix is only as good as the views.
+* **Constraints (from the Limits tab):** the invested share (one minus the cash you choose to keep), a floor of zero and a ceiling per share (the position limit, or less where the share trades too little to sell within the days-to-sell limit; zero for excluded shares and for shares below the minimum daily trading), and a cap per sector. Shares you tick *keep as it is* are held at today's weight. When the limits cannot all be met (for example eight shares can hold at most 80% under a 10% limit), it says how much could be invested instead of returning a mix that breaks them.
+* **Solver:** the covariance is the factor part plus each share's own variance; the quadratic problem is solved by moving weight between two shares at a time (the pair whose swap lowers the objective most), which keeps every constraint true at every step. Tests check the answer against closed forms (no correlation: weights in proportion to one over the variance) and that no feasible swap can lower the risk.
+* **Trades:** from today's holdings to the target in whole shares (never more than the target asks for), sized on the portfolio's value after costs. Costs are the round-trip cost in `risk.json` defaults (0.6%), half on each trade. Changes under 0.5% of the portfolio are left alone unless a limit needs them. Sales come first, and the buys are cut back if the cash and sales would not cover them. Days to trade assume the participation rate on the Limits tab. The list can be copied; nothing is placed or saved.
+* **Position sizing:** the number of shares whose loss, if the stop is hit, is the share of the portfolio you accept losing; with no stop, a fall of two standard deviations over five days. It is then cut to the largest buy that breaks no limit, and says which one set the size.
+* **Diversifiers:** "Add diversifiers" adds the six shares that would lower the portfolio's volatility most if 5% of it moved into them (liquid enough, not excluded, not held).
+
+## Performance attribution
+
+All in the browser (`attribution.js`), from `risk.json` (the share returns per window, the published factor moves per window, the daily factor series and the market proxy) and the holdings with their purchase dates.
+
+* **Over a period (1D, 1W, 1M, 3M, 6M, YTD, 1Y):** what the shares you hold today did. A share held through the period went from value / (1 + return) to its value; a lot bought inside the period counts from its purchase date at the price paid, and its money is treated as already invested at the start. Cash earns nothing. Everything is in percentage points of the portfolio's value at the start, cash included.
+* **The split:** each share's move is split with its model loadings into the market (loading × the market's move), the rupee, its sector (loading × the sector's move beyond the market), and *the share itself*, which is whatever is left, so the four parts add up exactly to the return. The moves are the ones the model publishes for the window, so they agree with the figures elsewhere; for a lot bought inside the period they are the daily factor moves compounded from the purchase date.
+* **Against the market proxy:** Brinson–Fachler over the model's sectors with cash as its own row: the allocation effect (holding more or less of a sector than the proxy, and cash, which costs points when the market rises), the selection effect (your shares against the proxy's own sector) and their overlap. The three add to portfolio minus proxy exactly. The proxy is every share Acumen models, weighted by free-float value with no share above 5%. It is not the official KSE-100 weighting.
+* **Since you bought:** the gain on what you paid, lot by lot, split the same way from each lot's purchase date. Lots with no date, or bought before the factor history begins (about two years), cannot be split and are shown apart; lots with no cost are left out and counted.
+* **What it is not:** it explains the shares you hold now, not ones already sold; it uses price changes only (dividends are not counted); it is an estimate from the risk model, not an audit.
+
 ## Company events (the Radar's earnings and dividend feed)
 
 Read at every refresh from the PSX data portal (`acumen/fetch/psx_events.py`, `acumen/desk/events.py`), kept in a rolling copy beside the price history so that a failed run costs nothing, and reported on the data-health line as `psx_events`.
@@ -51,6 +74,8 @@ Titles are matched by wording, and wording differs between companies: a title th
 * Value at risk assumes bell-shaped swings. Real bad days are worse, which is why the replays and the reverse stress sit beside it.
 * Prices are the latest in the data, or live prices when they are switched on; they can be a day old.
 * Company filings (results, board meetings, dividend, bonus and right-share dates) come from a separate feed (below); until it has run, the Radar says it has none rather than implying that nothing is due. A board-meeting notice gives its date only inside a PDF the pipeline does not read, so the Radar says that a meeting has been called, not when.
+* The optimizer is only as good as the risk model and the views you give it: it sees the past, assumes today's correlations hold, and cannot see news. Minimum-risk mixes tend to lean on a few calm shares, which the position and sector limits are there to stop.
+* Attribution is an estimate: the split uses each share's average sensitivities, so "the shares themselves" also holds the error of the model.
 * Not investment advice.
 
 ## Files
@@ -64,6 +89,8 @@ Titles are matched by wording, and wording differs between companies: a title th
 | `acumen/desk/assemble.py` | assembles and validates `risk.json` |
 | `web/src/lib/desk/engine.js` | portfolio construction, risk, stress, reverse stress, liquidity (pure functions) |
 | `web/src/lib/desk/rules.js` | limits, evaluation, trade simulation, largest buy |
+| `web/src/lib/desk/optimize.js` | the optimizer, the trade list, position sizing, diversifier suggestions |
+| `web/src/lib/desk/attribution.js` | performance attribution: period, against the proxy, since purchase |
 | `web/src/lib/desk/radar.js` | alerts and the digest |
 | `web/src/lib/desk/book.js` | the holdings book, limits, price levels, alert log, import and export |
 | `web/src/ui/desk/*.js`, `web/src/screens/desk.js` | the screens |

@@ -112,9 +112,10 @@ function tradeSection(ctx, ui) {
     const value = sim.applied * tr.price; const cost = value * ((ctx.R.defaults.costs && ctx.R.defaults.costs.round_trip_pct) || 0.6) / 200;
     const byIdB = new Map(sim.before.ev.results.map(r => [r.id, r]));
     const changed = sim.after.ev.results.filter(r => { const b = byIdB.get(r.id); return r.status !== 'ok' || !b || b.status !== r.status || Math.abs((b.value ?? 0) - (r.value ?? 0)) > 1e-6; });
-    const nb = sim.newBreaches, ws = sim.worse;
+    const nb = sim.newBreaches;
+    const ws = [...sim.worse.map(r => r.label.toLowerCase()), ...sim.over.filter(o => !sim.worse.some(w => w.id === o.id) || o.why === 'new').map(o => `${o.item} ${o.why === 'new' ? 'goes over' : 'goes further over'} the ${o.label.toLowerCase()} limit`)];
     const verdict = nb.length ? banner('bad', h('b', null, `This ${tr.side} would breach ${nb.length} limit${nb.length === 1 ? '' : 's'}: `), nb.map(r => r.label.toLowerCase()).join('; ') + '.')
-      : ws.length ? banner('warn', h('b', null, 'It makes a breach worse: '), ws.map(r => r.label.toLowerCase()).join('; ') + '.')
+      : ws.length ? banner('warn', h('b', null, 'It makes things worse: '), ws.join('; ') + '.')
         : sim.fixed.length ? banner('info', h('b', null, 'It fixes ' + (sim.fixed.length === 1 ? 'a breach: ' : sim.fixed.length + ' breaches: ')), sim.fixed.map(r => r.label.toLowerCase()).join('; ') + '.')
           : banner('info', h('b', null, 'No new breach. '), 'Every limit stays as it was.');
     const rb = sim.before.risk, ra = sim.after.risk;
@@ -152,7 +153,7 @@ function tradeSection(ctx, ui) {
     if (!(mb.qty > 0)) return replace(out, banner('bad', h('b', null, `You cannot buy any ${tr.sym} without breaking a limit. `), `Stopped by ${why}.`));
     qtyIn.value = String(mb.qty); t.qty = qtyIn.value;
     check();
-    out.prepend(banner('info', h('b', null, `Largest purchase with no new breach: ${F.int(mb.qty)} shares (${pkr(mb.qty * tr.price)}). `), `The next share would break ${why}.`));
+    out.prepend(banner('info', h('b', null, `Largest purchase that breaks no limit and worsens none: ${F.int(mb.qty)} shares (${pkr(mb.qty * tr.price)}). `), `The next share would break ${why}.`));
   } }, 'Largest buy that breaks nothing');
 
   syncInfo();

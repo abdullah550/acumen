@@ -34,7 +34,6 @@ export function statusOf(kind, value, limit, warnAt = 0.9) {
   if (kind === 'max') return value > limit + 1e-9 ? 'breach' : value >= limit * warnAt ? 'warn' : 'ok';
   return value < limit - 1e-9 ? 'breach' : value <= limit / warnAt ? 'warn' : 'ok';
 }
-const RANK = { breach: 3, warn: 2, ok: 1, off: 0 };
 
 /* Check every rule. `ctx` carries what the checks share, so a caller that has computed risk or stress already does not repeat it. */
 export function evaluate({ model, pf, rules, participation = 20, risk, crash }) {
@@ -95,6 +94,23 @@ export function applyTrade(lots, cash, { sym, side, qty, price, date }) {
   return { lots: [...lots.map(l => ({ ...l })), { id: 'whatif', sym, qty: q, cost: price, date: date || null }], cash: cash - q * price, qty: q };
 }
 
+/* The shares or sectors a trade newly pushes over a limit, or pushes further over one they were already over. A breach already in place elsewhere
+   (another share over the size limit, say) must not hide them. Rules that are newly broken as a whole are reported by `newBreaches` instead. */
+function offenders(before, after, skip) {
+  const was = new Map(before.ev.results.map(r => [r.id, r]));
+  const out = [];
+  for (const r of after.ev.results) {
+    if (r.disabled || skip.has(r.id) || !r.items || !r.items.length) continue;
+    const old = new Map((((was.get(r.id) || {}).items) || []).map(i => [i.label, i.value]));
+    for (const i of r.items) {
+      const v = old.get(i.label);
+      if (v === undefined) out.push({ id: r.id, label: r.label, item: i.label, value: i.value, limit: r.limit, why: 'new' });
+      else if (r.kind === 'max' ? i.value > v + 1e-9 : i.value < v - 1e-9) out.push({ id: r.id, label: r.label, item: i.label, value: i.value, limit: r.limit, why: 'deeper' });
+    }
+  }
+  return out;
+}
+
 /* Before and after a trade: every rule, the risk, and which rules the trade newly breaks or fixes. */
 export function simulateTrade({ model, lots, cash, rules, trade, env, participation = 20 }) {
   const before = buildPortfolio(lots, cash, model, env);
@@ -114,7 +130,15 @@ export function simulateTrade({ model, lots, cash, rules, trade, env, participat
     else if (r.status !== 'breach' && wasStatus === 'breach') fixed.push(r);
     else if (r.status === 'breach' && was && Math.abs(r.value - was.value) > 1e-9 && ((r.kind === 'max' && r.value > was.value) || (r.kind === 'min' && r.value < was.value))) worse.push(r);
   }
-  return { before: b, after: a, applied: ap.qty, cashAfter: ap.cash, newBreaches, fixed, worse, ok: !newBreaches.length && !worse.length };
+  const over = offenders(b, a, new Set(newBreaches.map(r => r.id)));
+  return { before: b, after: a, applied: ap.qty, cashAfter: ap.cash, newBreaches, fixed, worse, over, ok: !newBreaches.length && !worse.length && !over.length };
+}
+
+/* What stops a trade from being clean: a rule it newly breaks, a breach it deepens, a share or sector it pushes over a limit. Worst first.
+   Without `useCash` the cash minimum is left out (the buyer is counting on selling something to pay for it). */
+export function blockers(sim, useCash = true) {
+  const keep = r => useCash || r.id !== 'min_cash_pct';
+  return [...sim.newBreaches.filter(keep), ...sim.worse.filter(keep), ...sim.over.filter(keep)];
 }
 
 /* The most shares of `sym` that can be bought without a new breach (and without spending more than the cash, unless `useCash` is false). */
@@ -124,12 +148,12 @@ export function maxBuy({ model, lots, cash, rules, sym, price, env, participatio
   if (!(price > 0)) return { qty: 0, binding: 'price' };
   const nav = buildPortfolio(lots, cash, model, env).nav;
   const hi = Math.floor(Math.min(useCash ? cash / price : Infinity, Math.max(nav, cash) * 3 / price, cap / price));
-  const fits = q => (q <= 0 ? true : simulateTrade({ model, lots, cash, rules, trade: { sym, side: 'buy', qty: q, price }, env, participation }).newBreaches.filter(r => r.id !== 'min_cash_pct' || useCash).length === 0);
+  const fits = q => (q <= 0 ? true : blockers(simulateTrade({ model, lots, cash, rules, trade: { sym, side: 'buy', qty: q, price }, env, participation }), useCash).length === 0);
   if (hi <= 0) return { qty: 0, binding: useCash ? 'cash' : 'price' };
   if (fits(hi)) return { qty: hi, binding: useCash ? 'cash' : 'size' };
   let lo = 0, up = hi;
   while (up - lo > 1) { const mid = Math.floor((lo + up) / 2); if (fits(mid)) lo = mid; else up = mid; }
   const s = simulateTrade({ model, lots, cash, rules, trade: { sym, side: 'buy', qty: lo + 1, price }, env, participation });
-  const first = s.newBreaches.sort((x, y) => RANK[y.status] - RANK[x.status])[0];
+  const first = blockers(s, useCash)[0];
   return { qty: lo, binding: first ? first.id : 'limit' };
 }
