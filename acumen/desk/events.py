@@ -33,7 +33,10 @@ _DATES = [
 
 _BOARD = re.compile(r"\b(?:board|directors?)(?: of directors)?(?:'s|s')?\s+(?:meeting|mtg)|\bmeeting of (?:the )?(?:board|directors)|\bbod meeting", re.I)
 # A board meeting that is not the one that decides results and dividends, or that changes one already called
-_BOARD_OTHER = re.compile(r"other\s+than|emergent|in\s+progress|postpone|re-?schedul|cancel|adjourn|outcome|decisions?\b", re.I)
+_BOARD_OTHER = re.compile(r"other\s+than|emergent|in\s+progress|postpone|\bre-?sc\w*dul|cancel|adjourn|outcome|decisions?\b", re.I)  # "RESCEDULE" is how some companies spell it
+# A board meeting about something else (a company plan, a budget, an appointment), unless the title also says it takes up the accounts or a payout
+_BOARD_ELSE = re.compile(r"company\s+plan|business\s+plan|budget|strateg|appointment|election\s+of|merger|amalgamation|scheme\s+of|borrowing|sukuk|\btfc|acquisition|restructuring", re.I)
+_BOARD_MONEY = re.compile(r"financial|accounts?\b|results?\b|dividend|entitlement|bonus|right\s+(?:shares?|issue)|quarter|half[- ]?year|annual|\bhy\b|\bq[1-4]\b", re.I)
 _RESULTS = re.compile(
     r"financial\s+results?"  # "Financial Results for the Quarter Ended ..."
     r"|\bresults?\s+(?:for|of)\s+(?:the\s+)?(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|half|nine|annual|quarter|year|period)\b"  # "Results for the Half Year", not "Result of Poll"
@@ -79,7 +82,7 @@ def classify(title: str) -> dict[str, Any] | None:
     if not t or _REPORT.search(t):
         return None
     if _BOARD.search(t):
-        if _BOARD_OTHER.search(t):
+        if _BOARD_OTHER.search(t) or (_BOARD_ELSE.search(t) and not _BOARD_MONEY.search(t)):
             return None
         return {"kind": "board", "on": event_date(t)}
     if _RESULTS.search(t) and not _CORRECTION.search(t):

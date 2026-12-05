@@ -114,6 +114,12 @@ REAL_TITLES = [
     ("Rescheduling of Board Meeting of the Bank of Khyber(Other Than Financial Results)", None),
     ("Board Meeting Rescheduled (without the entitlement)", None),
     ("Board Meeting In Progress", None),
+    ("BOARD MEETING RESCEDULE", None),  # spelling as filed
+    ("Board Meeting - Company Plan 2027", None),  # a plan, not the accounts
+    ("Board Meeting to consider the Company Plan and the financial results for the year", "board"),
+    ("Board Meeting for the Half Year Ended September 2026", "board"),
+    ("Notice of Board Meeting to approve Q1 Financials (July 2026 to Sep 2026)", "board"),
+    ("Board Meeting - HY", "board"),
     ("Result of Poll on Election of Directors", None),
     ("Results of Postal Ballot", None),
     ("Disclosure of Interest by a Director CEO, or Executive of a listed company and their Spouses", None),
