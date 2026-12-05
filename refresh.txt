@@ -1,0 +1,30 @@
+Fetching Forex
+  fx: 1 pair(s) have no bars from the last few days: USDCNH
+  fx: 51 instruments, 0 updated, 3s
+  macro: no data for DGS2, FEDFUNDS, T10Y2Y
+  macro: 7 series (0 from an earlier run), Pakistan inflation 3.55
+  fx: 51 instruments, 65,212 bars, 2 of 6 sources ok (failed: yahoo_fx, fawaz, fred, imf_inflation) in 36s
+Fetching Crypto
+  crypto: left out 176 thin trading, 39 stablecoin or pegged token, 3 ticker already used by a larger coin, 2 unusual ticker
+  crypto: 12 coin(s) had no candle source
+  crypto: global market figures: api.coingecko.com is being skipped for this run (rate limited)
+  crypto: 268 instruments (208 already current), 17 updated, 43 stale, 12 without data, 45s
+  crypto: 268 instruments, 188,043 bars, 7 of 7 sources ok in 45s
+Fetching Pakistan Stock Exchange
+  psx: 13 stock(s) still have a one-day close-to-close move of more than 50% in their history: BAPLR1 2026-11-06 x0.0484, AMTEX 2024-06-03 x2.79, KSTM 2024-06-03 x2.43, PINLR 2026-11-02 x0.446, PASL 2024-06-07 x2.14, CLCPS 2024-06-06 x2, GSPM 2024-05-30 x1.93, GUSM 2024-05-30 x1.71, DWTM 2022-03-24 x1.62, FCSC 2024-09-13 x1.59, HIRAT 2024-04-30 x1.59, BELA 2023-11-20 x1.58 ...
+  psx: 517 instruments, history 100%, 6 portal requests, 28s
+  psx events: 127 announcements since 2026-12-02 (9 without a share symbol skipped); 200 payouts read; 303 announcements and 149 payouts kept
+  psx: 517 instruments, 497,398 bars, 3 of 3 sources ok in 36s
+Acumen build 2026-12-05T10:05:45Z (live)
+  psx: analysed 498 of 498 instruments
+  fx: analysed 49 of 49 instruments
+  crypto: analysed 251 of 251 instruments
+  calibration: psx/short=unvalidated(10885), psx/medium=unvalidated(6325), psx/long=unvalidated(1764), fx/short=calibrated(1611), fx/medium=calibrated(948), fx/long=calibrated(267), crypto/short=unvalidated(7446), crypto/medium=unvalidated(3471), crypto/long=unvalidated(1001)
+  bargains: 4 listed (50%: 1, 35%: 1, 20%: 2), 12 cheap but failing a check, of 256 valued
+  ideas: 159 (0 actionable)
+  bargains record: 8 followed (8 open, 0 reached fair value), oldest 24 days
+  flows: 2 sectors entering, 4 leaving, 25 candidate shares; backtest verdict: not_shown
+  risk desk: 342 shares, 30 factors, median R2 0.17, model/realised vol 1.0
+  risk desk: 84 company events for the Radar (18 board, 28 dividend, 37 results, 1 rights), announcements to 2026-12-05
+  wrote 810 files, 73.7 MB in 117s
+Done: 159 ideas (0 actionable), 810 files, 73.7 MB (not encrypted) in 117s -> site/data
