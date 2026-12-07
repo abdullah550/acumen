@@ -24,15 +24,6 @@ export function optimizerTab(ctx, ui) {
 }
 
 /* ------------------------------------------------------------------ the shares the optimizer may use, and the limits on each */
-function bounds(c, u, nav) {
-  const { limits, off, blocked } = c.rules; const on = id => !off[id];
-  let hi = on('max_position_pct') ? limits.max_position_pct / 100 : 1;
-  if (on('max_days_to_sell') && u.s.adv > 0) hi = Math.min(hi, limits.max_days_to_sell * (c.participation / 100) * u.s.adv / nav);
-  if (blocked.includes(u.sym) || (on('min_adv_value') && !(u.s.adv >= limits.min_adv_value))) hi = 0;
-  if (u.keep) return { lo: u.w, hi: u.w, why: 'kept' };
-  return { lo: 0, hi, why: hi === 0 ? (blocked.includes(u.sym) ? 'excluded' : 'thin') : null };
-}
-
 function universe(ctx, st, c) {
   const out = []; const seen = new Set();
   for (const p of c.pf.positions) { out.push({ sym: p.sym, s: p.s, px: p.px, sec: p.sec, held: true, w: p.w, keep: st.keep.includes(p.sym) }); seen.add(p.sym); }
@@ -99,7 +90,7 @@ function rebalanceSection(ctx, ui, st) {
     const c = ctx.calc(); const nav = c.pf.nav;
     if (!(nav > 0)) return replace(out, noteLine('Add holdings or cash first.'));
     const uni = universe(ctx, st, c);
-    const assets = uni.map(u => { const b = bounds(c, u, nav); return { sym: u.sym, s: u.s, px: u.px, sec: u.sec, lo: b.lo, hi: b.hi, why: b.why }; });
+    const assets = uni.map(u => { const b = O.assetBounds(c, u, nav); return { sym: u.sym, s: u.s, px: u.px, sec: u.sec, lo: b.lo, hi: b.hi, why: b.why }; });
     const budget = 1 - cashPct / 100;
     const sectorCap = c.rules.off.max_sector_pct ? null : c.rules.limits.max_sector_pct / 100;
     const views = {}; for (const u of uni) { const v = st.views[u.sym]; if (Number.isFinite(v)) views[u.sym] = v; }

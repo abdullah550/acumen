@@ -96,6 +96,11 @@ export function seg(options, value, onChange, { sm = false, label } = {}) {
 
 export function tabs(items, value, onChange) {
   const wrap = h('div', { class: 'tabs', role: 'tablist' });
+  // On a narrow screen a long row of tabs scrolls sideways; keep the chosen one in view, also after the page redraws the row.
+  const reveal = () => {
+    const sel = wrap.querySelector('[aria-selected="true"]');
+    if (sel && wrap.scrollWidth > wrap.clientWidth + 1) wrap.scrollLeft = Math.max(0, sel.offsetLeft - (wrap.clientWidth - sel.offsetWidth) / 2);
+  };
   const render = v => {
     clear(wrap);
     for (const it of items) {
@@ -104,6 +109,7 @@ export function tabs(items, value, onChange) {
         onclick: () => { render(it.value); onChange(it.value); },
       }, it.label));
     }
+    requestAnimationFrame(reveal);
   };
   render(value);
   return wrap;

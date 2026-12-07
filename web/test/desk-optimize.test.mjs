@@ -200,3 +200,20 @@ test('describing a mix gives risk, concentration and, with views, the return the
   assert.equal(O.describe(model, pf).expected, null);
   near(d.vol, E.portfolioRisk(model, pf).vol, 1e-12);
 });
+
+test('the bounds on one share come from the position limit, days to sell, the minimum trading value and the excluded list; a kept share is fixed', () => {
+  const nav = 400000;
+  const c = (limits = {}, extra = {}) => ({ rules: U.resolveLimits(R.defaults.rules, { limits, ...extra }), participation: 20 });
+  const u = (sym, extra = {}) => { const s = shares.find(x => x.sym === sym); return { sym, s, w: 0.05, ...extra }; };
+  const a = O.assetBounds(c({ max_position_pct: 10 }), u('DDD'), nav);
+  assert.equal(a.lo, 0); near(a.hi, 0.10, 1e-12); assert.equal(a.why, null);
+  // days to sell: 5 days at 20% of CCC's 2,000,000 rupees a day is 2,000,000 rupees, 5% of a 40-million portfolio; the smaller of that and the position limit applies
+  near(O.assetBounds(c({ max_position_pct: 100 }), u('CCC'), 4e7).hi, 5 * 0.2 * 2e6 / 4e7, 1e-12);
+  near(O.assetBounds(c({ max_position_pct: 3 }), u('CCC'), 4e7).hi, 0.03, 1e-12);
+  near(O.assetBounds(c({ max_position_pct: 100 }), u('CCC'), nav).hi, 1, 1e-12, 'a small portfolio can hold all of it');
+  assert.deepEqual(O.assetBounds(c({}, { blocked: ['AAA'] }), u('AAA'), nav), { lo: 0, hi: 0, why: 'excluded' });
+  const thin = O.assetBounds(c({ min_adv_value: 1e9 }), u('AAA'), nav); assert.equal(thin.hi, 0); assert.equal(thin.why, 'thin');
+  assert.deepEqual(O.assetBounds(c(), u('AAA', { keep: true, w: 0.07 }), nav), { lo: 0.07, hi: 0.07, why: 'kept' });
+  // a rule that is switched off no longer bounds the share
+  assert.equal(O.assetBounds(c({}, { off: { max_position_pct: true, max_days_to_sell: true } }), u('AAA'), nav).hi, 1);
+});

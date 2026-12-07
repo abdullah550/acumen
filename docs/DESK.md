@@ -14,9 +14,10 @@ Nothing about the person's holdings leaves their browser. The build publishes on
 | Monitoring and alerts | **Risk Radar** tab: limits breached or close, unusual moves and volume, extreme readings, drawdowns, losses against cost, stale or thin prices, your own price levels, clusters of shares moving together, the market regime, and an alert history with when each alert first appeared | `web/src/lib/desk/radar.js`, `acumen/desk/signals.py` |
 | Portfolio construction and position sizing | **Optimizer** tab: the mix of the shares you choose that has the least risk, balanced risk, equal weight or the best return for your own views, inside your limits; the trade list with costs; how many shares one new position can be | `web/src/lib/desk/optimize.js`, `web/src/ui/desk/optimizer.js` |
 | Performance attribution | **Attribution** tab: why the portfolio gained or lost over a day to a year or since you bought (the market, the rupee, sector moves, the shares themselves), and the gap to a market proxy by sector weight and share picking | `web/src/lib/desk/attribution.js`, `web/src/ui/desk/attribution.js` |
+| Assistant (ask about the portfolio in plain English) | **Ask** tab: type a question, get an answer worked out by the same functions the other tabs use; a plain-text summary to paste into another AI | `web/src/lib/desk/nlu.js`, `web/src/lib/desk/assistant.js`, `web/src/ui/desk/ask.js` |
 | Holdings book | **Holdings** tab: paste from a broker statement or spreadsheet, add or edit lots, cash, CSV and JSON export, JSON restore | `web/src/lib/desk/book.js` |
 
-Parts of Aladdin that do not apply to a person's PSX share portfolio, and are not built: trade accounting and settlement, the data cloud and APIs, multi-asset bond and derivative analytics, climate and ESG analytics, order management across funds, and the Copilot assistant for institutions.
+Parts of Aladdin that do not apply to a person's PSX share portfolio, and are not built: trade accounting and settlement, the data cloud and APIs, multi-asset bond and derivative analytics, climate and ESG analytics, and order management across funds.
 
 ## How the risk model works
 
@@ -55,6 +56,16 @@ All in the browser (`attribution.js`), from `risk.json` (the share returns per w
 * **Since you bought:** the gain on what you paid, lot by lot, split the same way from each lot's purchase date. Lots with no date, or bought before the factor history begins (about two years), cannot be split and are shown apart; lots with no cost are left out and counted.
 * **What it is not:** it explains the shares you hold now, not ones already sold; it uses price changes only (dividends are not counted); it is an estimate from the risk model, not an audit.
 
+## Ask (the plain-English assistant)
+
+Not an AI model: no language model, no network, nothing leaves the browser. `nlu.js` reads the question and `assistant.js` answers it from the same functions the tabs use, so a number in an answer is the number on the matching tab.
+
+* **Reading a question:** the text is normalised (`KSE-100`, `USD/PKR`, lakh, crore, `k`, `%`, basis points), then entities are found: shares by symbol or company name (a symbol that is also an English word, such as PACE or POWER, counts only in capitals or when held), sectors, a period (today, this week, last 3 months, since I bought), a horizon, a shock ("the market falls 20%", "the rupee falls 15%", "rates up 300 bps"; a falling rupee is a rising USD/PKR), a trade ("buy 500 OGDC at 100", "sell half my HUBC", "2 lakh worth of FFC") and a stop ("stop at 380 risking 1%"). Each of 29 kinds of question is scored by weighted patterns and the best one wins; below a threshold the assistant says it did not understand and lists examples, and offers "did you mean" only when a second kind scored close.
+* **Answering:** value, cash, holdings, one share, biggest position, sector weights, risk, value at risk, beta, risk contributions, diversification, stress (market, rupee, rate, a mix, the standard scenarios, one share falling), reverse stress, replays, limits, a trade check, the largest buy, position size from a stop, why the portfolio moved, best and worst, alerts and company events, liquidity, ways to cut risk, the market, a glossary of 15 terms, and a summary. Answers show their working: the limit each trade would break, what was assumed when the question left out a size ("You did not give a size for the market, so I used −10%"), a note when a size was limited to the range the Desk allows, and a correction when the question's premise is wrong ("It actually rose, not fell").
+* **What it will not do:** forecast prices or say what to buy (it declines, and offers what it can say: what a share would add to the portfolio's risk, whether a buy fits the limits); keep a conversation (each question stands alone; the answers on screen are kept in memory only and are gone when the page closes); guess from a weak match.
+* **Copy a summary for another AI:** a plain-text account of the holdings, risk figures, stress results, limits and alerts, ending in "Question:", for pasting into an assistant of the person's choosing. It lists the holdings, so it leaves the browser only if the person pastes it somewhere.
+* **Tests:** `web/test/desk-assistant-corpus.mjs` holds 152 questions with the kind each belongs to (also checked in lower case, in capitals and with polite words around them); `desk-assistant.test.mjs` checks the parsing, that each answer's figures equal the engine's (stress, value at risk, limits, trade check, largest buy, sizing, attribution), that every follow-up the assistant offers is itself understood, and that nothing it says contains a missing number.
+
 ## Company events (the Radar's earnings and dividend feed)
 
 Read at every refresh from the PSX data portal (`acumen/fetch/psx_events.py`, `acumen/desk/events.py`), kept in a rolling copy beside the price history so that a failed run costs nothing, and reported on the data-health line as `psx_events`.
@@ -92,6 +103,7 @@ Titles are matched by wording, and wording differs between companies: a title th
 | `web/src/lib/desk/optimize.js` | the optimizer, the trade list, position sizing, diversifier suggestions |
 | `web/src/lib/desk/attribution.js` | performance attribution: period, against the proxy, since purchase |
 | `web/src/lib/desk/radar.js` | alerts and the digest |
+| `web/src/lib/desk/nlu.js`, `web/src/lib/desk/assistant.js` | reading a plain-English question; the answers |
 | `web/src/lib/desk/book.js` | the holdings book, limits, price levels, alert log, import and export |
 | `web/src/ui/desk/*.js`, `web/src/screens/desk.js` | the screens |
 

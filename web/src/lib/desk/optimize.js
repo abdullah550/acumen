@@ -169,6 +169,18 @@ function riskParityRaw(S, budget) {
   return y.map(v => v * budget / sum);
 }
 
+/* ------------------------------------------------------------------ what one share may be */
+/* The lower and upper weight for a share, from the person's limits: no more than the position limit, no more than can be sold within the days-to-sell limit,
+   nothing in a share that is excluded or too thinly traded; a share the person keeps stays where it is. `c` carries { rules, participation }; `u` { sym, s, keep, w }. */
+export function assetBounds(c, u, nav) {
+  const { limits, off, blocked } = c.rules; const on = id => !off[id];
+  let hi = on('max_position_pct') ? limits.max_position_pct / 100 : 1;
+  if (on('max_days_to_sell') && u.s.adv > 0) hi = Math.min(hi, limits.max_days_to_sell * (c.participation / 100) * u.s.adv / nav);
+  if (blocked.includes(u.sym) || (on('min_adv_value') && !(u.s.adv >= limits.min_adv_value))) hi = 0;
+  if (u.keep) return { lo: u.w, hi: u.w, why: 'kept' };
+  return { lo: 0, hi, why: hi === 0 ? (blocked.includes(u.sym) ? 'excluded' : 'thin') : null };
+}
+
 /* ------------------------------------------------------------------ the optimizer */
 /* assets: [{ sym, s (the share's model row), lo, hi (fractions of the portfolio), sec }]; budget: the fraction to be invested.
    sectorCap: the largest fraction in one sector (null for none). method: see METHODS. For 'views', views: { sym: expected return per year, percent }
