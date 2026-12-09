@@ -1,0 +1,107 @@
+# TEMPORARY: runs the real database workflow once on GitHub, then reports what is inside the file. Removed right after the run.
+name: Probe the database workflow
+
+on:
+  push:
+    branches: [probe/desk-db]
+
+# One run at a time, and never while the history is being replaced.
+concurrency:
+  group: acumen-desk-db
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ACUMEN_PASSPHRASE: ${{ secrets.ACUMEN_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore the stored price history
+        shell: bash
+        run: |
+          mkdir -p store
+          rc=0
+          git ls-remote --exit-code --heads origin data > /dev/null 2>&1 || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            git fetch --depth=1 origin data
+            git archive FETCH_HEAD | tar -x -C store
+            echo "Restored $(find store -type f | wc -l) files from the data branch"
+          elif [ "$rc" -eq 2 ]; then
+            echo "::error title=No price history yet::There is no data branch, so there is nothing to put in a database. Run the workflow \"Refresh Acumen\" first."
+            exit 1
+          else
+            echo "::error title=Could not reach GitHub::The stored price history could not be looked up (git ls-remote exit code $rc)."
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      # Works from the stored history alone, without the network: it gives the risk model and the instrument list the database holds.
+      - name: Analyse the stored history
+        run: python -m acumen build --store store --out build/data
+
+      - name: Write the database
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$ACUMEN_PASSPHRASE" ]; then
+            python -m acumen desk-db desk.sqlite --store store --data build/data --seal download
+            rm desk.sqlite   # only the encrypted copy leaves this machine
+          else
+            echo "::warning title=Not encrypted::ACUMEN_PASSPHRASE is not set, so the download is a plain database. It holds the same market data the site shows to everyone."
+            mkdir download
+            python -m acumen desk-db download/desk.sqlite --store store --data build/data
+          fi
+          ls -l download
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desk-database
+          path: download
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Look inside the database
+        if: always()
+        shell: bash
+        run: |
+          ls -l download | tee -a probe.txt
+          python - <<'PY' | tee -a probe.txt
+          import sqlite3
+          db = sqlite3.connect("file:download/desk.sqlite?mode=ro", uri=True)
+          q = lambda sql: db.execute(sql).fetchall()
+          print("integrity:", q("PRAGMA integrity_check"), "| foreign key problems:", q("PRAGMA foreign_key_check")[:5])
+          print("meta:")
+          for k, v in q("SELECT key, value FROM meta ORDER BY key"):
+              print("  ", k, "=", v)
+          print("rows per table:")
+          for (name,) in q("SELECT name FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY name"):
+              print("  ", name, q(f'SELECT COUNT(*) FROM "{name}"')[0][0])
+          print("most market-sensitive liquid shares (the documented query):")
+          for row in q("""SELECT s.symbol, s.sector, ROUND(e.loading, 2) AS beta, ROUND(r.volatility_pct, 1) AS volatility_pct
+          FROM exposures e JOIN securities s ON s.id = e.id JOIN risk r ON r.id = e.id
+          WHERE e.factor = 'Market' AND s.avg_daily_value > 50e6 ORDER BY beta DESC LIMIT 5"""):
+              print("  ", row)
+          print("OGDC month-end closes, latest five (the documented query):")
+          for row in q("""SELECT date, close FROM prices
+          WHERE id = 'PSX:OGDC' AND date IN (SELECT MAX(date) FROM prices WHERE id = 'PSX:OGDC' GROUP BY substr(date, 1, 7))
+          ORDER BY date DESC LIMIT 5"""):
+              print("  ", row)
+          PY
+
+      - name: Keep the report
+        if: always()
+        run: bash scripts/keep_report.sh report-probe probe.txt
