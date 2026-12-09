@@ -5,6 +5,8 @@
 ``build``    analyse the history already in the store, without the network (for example after editing ``config.yml``)
 ``demo``     write clearly labelled synthetic data, to look at the app without touching any source
 ``doctor``   check that every data source still answers and still looks the way the parsers expect
+``desk-report``  measure your holdings (a file, kept on your own machine) against the published risk model: risk, stress tests, limits
+``desk-db``  write the market data (and, if you give them, your holdings) into one SQLite file for your own queries
 ``version``  print the version
 
 Exit status: 0 when it worked, 1 when the run could not do its job (no market returned data; a market is down in ``doctor``),
@@ -16,6 +18,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -222,6 +225,117 @@ def cmd_doctor(args: argparse.Namespace, cfg: Config, env: Mapping[str, str], ht
     return doctor_mod.exit_code(results, strict=args.strict)
 
 
+def _desk_read(args: argparse.Namespace, cfg: Config, env: Mapping[str, str], http: Client | None) -> tuple[Callable[..., Any], str]:
+    """``(read, where)``: the published data, from the folder, site or file the person named (``site/data`` when none is named and it exists)."""
+    from .desk.source import SourceError, open_source
+
+    passphrase = env.get(str(cfg.get_path("output.passphrase_env", "ACUMEN_PASSPHRASE")), "") or None
+    if http is None and args.site:
+        http = Client(cfg.user_agent, timeout=float(cfg.get_path("data.request_timeout_s", 30)), max_retries=1)
+    try:
+        return open_source(data=args.data, site=args.site, risk_file=getattr(args, "risk", None), passphrase=passphrase, http=http, default_dir=DEFAULT_OUT)
+    except SourceError as exc:
+        raise (CliError if exc.fixable else RunError)(str(exc)) from exc
+
+
+def _desk_holdings(path: str, cash: float | None) -> Any:
+    from .desk import holdings as hold
+
+    try:
+        h = hold.load(path)
+    except hold.HoldingsError as exc:
+        raise CliError("\n  ".join([f"{path} cannot be used:", *exc.problems])) from exc
+    if cash is not None:
+        h.cash = cash
+    return h
+
+
+def _cash(text: str | None) -> float | None:
+    if text is None:
+        return None
+    try:
+        value = float(str(text).replace(",", ""))
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and value >= 0):
+        raise CliError(f"--cash must be an amount of money, zero or more (found {text!r})")
+    return value
+
+
+def cmd_desk_report(args: argparse.Namespace, cfg: Config, env: Mapping[str, str], http: Client | None, now: dt.datetime | None, log: Callable[[str], None]) -> int:
+    from .desk import report as rep
+    from .desk.source import SourceError
+
+    h = _desk_holdings(args.holdings, _cash(args.cash))
+    read, where = _desk_read(args, cfg, env, http)
+    try:
+        model = read("risk", True)
+        rows = rep.instrument_rows(read("instruments", False))
+        prices = rep.quotes_of(read("prices", False))
+    except SourceError as exc:
+        raise (CliError if exc.fixable else RunError)(str(exc)) from exc
+    try:
+        result = rep.analyse(model, h, rows=rows, prices=prices)
+    except rep.ReportError as exc:
+        raise (CliError if exc.fixable else RunError)(str(exc)) from exc
+    result["meta"]["data_from"] = where
+    text = json.dumps(result, indent=2, allow_nan=False) + "\n" if args.json else rep.render(result)
+    if args.output:
+        try:
+            Path(args.output).write_text(text, encoding="utf-8")
+        except OSError as exc:
+            raise CliError(f"cannot write {args.output}: {exc.strerror or exc}") from exc
+        log(f"Report written to {args.output}")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def cmd_desk_db(args: argparse.Namespace, cfg: Config, env: Mapping[str, str], http: Client | None, now: dt.datetime | None, log: Callable[[str], None]) -> int:
+    from .desk import sqlite_export as sx
+    from .desk.source import SourceError
+
+    out = Path(args.output)
+    secret_name = str(cfg.get_path("output.passphrase_env", "ACUMEN_PASSPHRASE"))
+    if args.unseal:
+        try:
+            path = sx.unseal(args.unseal, env.get(secret_name) or None, out)
+        except sx.ExportError as exc:
+            raise (CliError if exc.fixable else RunError)(str(exc)) from exc
+        log(f"Database written to {path}")
+        return 0
+    if out.is_dir():
+        raise CliError(f"{out} is a folder: name the database file, for example desk.sqlite")
+    if out.exists() and not args.force and not sx.is_ours(out):
+        raise CliError(f"{out} exists and is not a database this command wrote earlier; choose another name, or add --force to replace it")
+    if not Path(args.store).is_dir():
+        raise CliError(f"there is no history store at {args.store}: run `python -m acumen refresh` first, or restore the store from your data branch (docs/DESK.md shows how)")
+    markets = _markets(args.markets)
+    holdings = _desk_holdings(args.holdings, _cash(args.cash)) if args.holdings else None
+    if args.cash is not None and not args.holdings:
+        raise CliError("--cash goes with --holdings")
+    store, passphrase = _open_store(args.store, cfg, env, log)
+    if args.seal and not passphrase:
+        raise CliError(f"--seal needs a passphrase: set {secret_name}")
+    read = None
+    if args.data or args.site or (Path(DEFAULT_OUT) / "meta.json").is_file():
+        read, where = _desk_read(args, cfg, env, http)
+        log(f"Risk model and instrument list from {where}")
+    else:
+        log("No published data given (--data or --site): the database will hold prices only")
+    stamp = (now or utc_now()).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        counts = sx.build(out, store=store, read=read, holdings=holdings, now_iso=stamp, markets=markets)
+        log(f"Database written to {out}: " + ", ".join(f"{n:,} {name.replace('_', ' ')}" for name, n in counts.items() if n))
+        if args.seal:
+            log(f"Encrypted copy written to {sx.seal(out, args.seal, passphrase)} (desk.enc and meta.json)")
+    except SourceError as exc:
+        raise (CliError if exc.fixable else RunError)(str(exc)) from exc
+    except sx.ExportError as exc:
+        raise (CliError if exc.fixable else RunError)(str(exc)) from exc
+    return 0
+
+
 def cmd_version(args: argparse.Namespace, cfg: Config, env: Mapping[str, str], http: Client | None, now: dt.datetime | None, log: Callable[[str], None]) -> int:
     print(f"Acumen {__version__}")
     return 0
@@ -248,6 +362,10 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--out", default=DEFAULT_OUT, metavar="DIR", help=f"where the app's data files are written (default: {DEFAULT_OUT})")
         sp.add_argument("--workers", type=int, metavar="N", help="processes used by the analysis (default: the number of cores, at most 4)")
 
+    def desk_source_opts(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--data", metavar="DIR", help=f"a folder of the app's data files (default: {DEFAULT_OUT}, if it holds data)")
+        sp.add_argument("--site", metavar="URL", help="read the data from your website instead, e.g. https://YOUR-NAME.github.io/acumen/")
+
     sp = command("refresh", cmd_refresh, "Fetch every market, analyse it and write the app's data files.")
     store_opts(sp)
     out_opts(sp)
@@ -265,6 +383,22 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--only", metavar="LIST", help="comma-separated groups (psx, fx, crypto, macro) or single checks (crypto.okx)")
     sp.add_argument("--strict", action="store_true", help="exit with status 1 when anything at all is not ok, not only when a market is down")
     sp.add_argument("--json", action="store_true", help="print the report as JSON")
+    sp = command("desk-report", cmd_desk_report, "Measure your holdings against the published risk model: value, risk, stress tests, liquidity and limit checks.")
+    sp.add_argument("holdings", metavar="HOLDINGS", help="your holdings: the Risk Desk's backup (JSON) or a CSV with symbol, quantity, average cost, date. The file is read here and goes nowhere else")
+    sp.add_argument("--cash", metavar="AMOUNT", help="cash in the portfolio (a backup holds it already; a CSV does not)")
+    desk_source_opts(sp)
+    sp.add_argument("--risk", metavar="FILE", help="a risk.json you saved (plain, not encrypted), instead of --data or --site")
+    sp.add_argument("--json", action="store_true", help="print the report as JSON")
+    sp.add_argument("-o", "--output", metavar="FILE", help="write the report to this file instead of printing it")
+    sp = command("desk-db", cmd_desk_db, "Write the market data (and your holdings, if you give a file) into one SQLite database for your own queries.")
+    sp.add_argument("output", metavar="OUT.sqlite", help="the database file to write (replaced when it is one this command wrote earlier)")
+    store_opts(sp)
+    desk_source_opts(sp)
+    sp.add_argument("--holdings", metavar="FILE", help="put your holdings, cash and limits in the database too. The file is read here and goes nowhere else")
+    sp.add_argument("--cash", metavar="AMOUNT", help="cash, when the holdings file is a CSV")
+    sp.add_argument("--force", action="store_true", help="replace OUT.sqlite even if this command did not write it")
+    sp.add_argument("--seal", metavar="DIR", help="also write an encrypted copy of the database (with the passphrase) into this folder")
+    sp.add_argument("--unseal", metavar="DIR", help="instead of building: decrypt a folder written by --seal into OUT.sqlite (with the passphrase)")
     command("version", cmd_version, "Print the version.")
     return p
 

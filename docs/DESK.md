@@ -16,6 +16,8 @@ Nothing about the person's holdings leaves their browser. The build publishes on
 | Performance attribution | **Attribution** tab: why the portfolio gained or lost over a day to a year or since you bought (the market, the rupee, sector moves, the shares themselves), and the gap to a market proxy by sector weight and share picking | `web/src/lib/desk/attribution.js`, `web/src/ui/desk/attribution.js` |
 | Assistant (ask about the portfolio in plain English) | **Ask** tab: type a question, get an answer worked out by the same functions the other tabs use; a plain-text summary to paste into another AI | `web/src/lib/desk/nlu.js`, `web/src/lib/desk/assistant.js`, `web/src/ui/desk/ask.js` |
 | Holdings book | **Holdings** tab: paste from a broker statement or spreadsheet, add or edit lots, cash, CSV and JSON export, JSON restore | `web/src/lib/desk/book.js` |
+| Calculation and analytics engine in Python | `python -m acumen desk-report`: the Desk's portfolio numbers on your own computer, from your backup or a CSV, as text or JSON, with the same arithmetic as the website (held to it by a golden-file test) | `acumen/desk/portfolio.py`, `report.py`, `holdings.py`, `source.py` |
+| Database for holdings, prices, key company figures and history | `python -m acumen desk-db`: one SQLite file with prices, securities, key figures, risk exposures, factor returns, company events and, only if you give a file, your holdings, cash and limits; a workflow builds the market-data part for download | `acumen/desk/sqlite_export.py`, `.github/workflows/desk-db.yml` |
 
 Parts of Aladdin that do not apply to a person's PSX share portfolio, and are not built: trade accounting and settlement, the data cloud and APIs, multi-asset bond and derivative analytics, climate and ESG analytics, and order management across funds.
 
@@ -66,6 +68,67 @@ Not an AI model: no language model, no network, nothing leaves the browser. `nlu
 * **Copy a summary for another AI:** a plain-text account of the holdings, risk figures, stress results, limits and alerts, ending in "Question:", for pasting into an assistant of the person's choosing. It lists the holdings, so it leaves the browser only if the person pastes it somewhere.
 * **Tests:** `web/test/desk-assistant-corpus.mjs` holds 152 questions with the kind each belongs to (also checked in lower case, in capitals and with polite words around them); `desk-assistant.test.mjs` checks the parsing, that each answer's figures equal the engine's (stress, value at risk, limits, trade check, largest buy, sizing, attribution), that every follow-up the assistant offers is itself understood, and that nothing it says contains a missing number.
 
+## Python and SQLite (the practical stack)
+
+The pipeline and the risk model are Python (pandas) and run in GitHub Actions. Two commands bring the Desk to your own computer, where your holdings can be a file you keep. They need a copy of the repository and `pip install -r requirements.txt`.
+
+### The report: `desk-report`
+
+```
+python -m acumen desk-report my-holdings.json --site https://YOUR-NAME.github.io/acumen/
+python -m acumen desk-report my-holdings.csv --cash 500000 --data site/data
+python -m acumen desk-report my-holdings.json --site https://YOUR-NAME.github.io/acumen/ --json -o report.json
+```
+
+* **Holdings.** The backup the app writes (Holdings > export, JSON) or a CSV with `symbol, quantity, average_cost, date, note`. A file with a row that cannot be read is refused with every problem listed by line. The app skips such rows and says so; the report does not, because a holding left out would make every number wrong.
+* **The risk model** comes from `--site` (your website), `--data` (a copy of the site's data folder; `site/data` is used when it exists) or `--risk` (one saved, unencrypted `risk.json`). A passphrase-sealed site is opened with the environment variable `ACUMEN_PASSPHRASE`; the passphrase is never printed or stored. Shares the model does not cover are valued from `instruments.json` and treated like the market with a generous allowance for their own risk (the same stand-in the app uses); shares nothing knows are listed and left out.
+* **The report** has nine parts: portfolio, holdings (weight, gain, volatility, share of the risk, days to sell), sectors, risk (volatility, one-day loss at 95%, beta, where the risk comes from, what moves together), the stress presets, the worst past episodes replayed, reverse stress, liquidity and every limit with its status. `--json` gives the same as data (`"kind": "desk-report"`, `"version": 1`).
+* **Same numbers as the website.** `portfolio.py` is a port of `engine.js` and `rules.js`, and two tests keep them together. `tests/fixtures/desk_golden.json` holds what the JavaScript produces for six portfolios (an unknown share, a thin share, a live price, untidy lots, an empty book, the person's own limits). `web/test/desk-golden.test.mjs` fails if the JavaScript stops producing them and `tests/test_desk_portfolio.py` fails if the Python differs by more than 1e-9; on the real 340-share model, twelve random portfolios agreed to 1e-12. After an intended change to the engine, run `node web/test/desk-golden.mjs --write` and port the change.
+* The report values holdings at the prices in the published data (`prices.json`, otherwise the model's last close). The website can also use live prices, so the two can differ by the day's move.
+
+### The database: `desk-db`
+
+```
+mkdir store && git fetch --depth=1 origin data && git archive FETCH_HEAD | tar -x -C store    # the stored price history
+python -m acumen build --store store --out site/data                                          # the risk model and instrument list, from that history, without the network
+python -m acumen desk-db desk.sqlite --store store --data site/data
+python -m acumen desk-db mine.sqlite --store store --data site/data --holdings my-holdings.json   # with your holdings
+```
+
+With a sealed site, set `ACUMEN_PASSPHRASE` for all three. The file is rebuilt each time; keep your own tables in a database of your own and `ATTACH` this one. The command refuses to replace a file it did not write (unless you add `--force`), and writes to a side file first, so a failed run leaves the old database alone.
+
+| Table | Holds |
+|---|---|
+| `securities` | every instrument: id (`PSX:OGDC`), market, symbol, name, sector, last price, average daily traded value, whether the risk model covers it |
+| `prices` | daily open, high, low, close and volume for every instrument in the history store (`approx_high_low` marks days whose high and low were approximated); `latest_prices` is a view |
+| `fundamentals` | the key figures the free feed publishes for each PSX share: earnings per share, P/E, P/B, return on equity, dividend yield, book value per share, payout, growth, margin, market capitalisation, shares, free float |
+| `factors`, `factor_returns` | the risk model's factors (the market, USD/PKR, one per sector) and their daily returns in basis points |
+| `exposures`, `risk` | each share's loading on each factor, its volatility, its own daily risk, the fit (R squared) and its scenario sensitivities |
+| `events` | the company announcements the Radar uses: results, board meetings, dividends, bonus and right shares, with dates and links |
+| `lots`, `cash`, `limits`, `blocked`, view `positions` | only with `--holdings` |
+| `meta` | what built the file, when, and how current the prices and the model are |
+
+**Financial statements are not in it, because the free feeds Acumen reads do not publish them.** They publish key figures per share (`fundamentals`) and company announcements (`events`, which list the results notices and link to the PDFs). That is as close as the data goes; a feed with full statements would be a new source to add.
+
+```sql
+-- the shares most sensitive to the market among the liquid ones
+SELECT s.symbol, s.sector, ROUND(e.loading, 2) AS beta, ROUND(r.volatility_pct, 1) AS volatility_pct
+FROM exposures e JOIN securities s ON s.id = e.id JOIN risk r ON r.id = e.id
+WHERE e.factor = 'Market' AND s.avg_daily_value > 50e6 ORDER BY beta DESC LIMIT 10;
+
+-- your holdings with their value and weight (database built with --holdings)
+SELECT symbol, quantity, last_price, value,
+       ROUND(100 * value / (SELECT SUM(value) + (SELECT amount FROM cash) FROM positions), 1) AS weight_pct
+FROM positions ORDER BY value DESC;
+
+-- month-end closes of one share
+SELECT date, close FROM prices
+WHERE id = 'PSX:OGDC' AND date IN (SELECT MAX(date) FROM prices WHERE id = 'PSX:OGDC' GROUP BY substr(date, 1, 7))
+ORDER BY date;
+```
+
+**From the website's side, without a computer:** the workflow *Build the SQLite database* (Actions tab > Run workflow) builds the market-data part and attaches it to the run for seven days. It is started by hand, never sees your holdings (it has no input for them, and a test checks that), and with `ACUMEN_PASSPHRASE` set the download is encrypted, because the downloads of a public repository can be opened by anyone with a GitHub account. Open the encrypted folder on a computer with `python -m acumen desk-db desk.sqlite --unseal FOLDER`. A phone can download the plain database when no passphrase is set, but cannot open the encrypted one.
+
 ## Company events (the Radar's earnings and dividend feed)
 
 Read at every refresh from the PSX data portal (`acumen/fetch/psx_events.py`, `acumen/desk/events.py`), kept in a rolling copy beside the price history so that a failed run costs nothing, and reported on the data-health line as `psx_events`.
@@ -87,6 +150,7 @@ Titles are matched by wording, and wording differs between companies: a title th
 * Company filings (results, board meetings, dividend, bonus and right-share dates) come from a separate feed (below); until it has run, the Radar says it has none rather than implying that nothing is due. A board-meeting notice gives its date only inside a PDF the pipeline does not read, so the Radar says that a meeting has been called, not when.
 * The optimizer is only as good as the risk model and the views you give it: it sees the past, assumes today's correlations hold, and cannot see news. Minimum-risk mixes tend to lean on a few calm shares, which the position and sector limits are there to stop.
 * Attribution is an estimate: the split uses each share's average sensitivities, so "the shares themselves" also holds the error of the model.
+* The command-line report and the website agree to the last digit on the same prices and the same holdings; they can differ when the website is using live prices and the report is using the last published ones.
 * Not investment advice.
 
 ## Files
@@ -106,9 +170,14 @@ Titles are matched by wording, and wording differs between companies: a title th
 | `web/src/lib/desk/nlu.js`, `web/src/lib/desk/assistant.js` | reading a plain-English question; the answers |
 | `web/src/lib/desk/book.js` | the holdings book, limits, price levels, alert log, import and export |
 | `web/src/ui/desk/*.js`, `web/src/screens/desk.js` | the screens |
+| `acumen/desk/portfolio.py` | the portfolio calculations in Python: the website's arithmetic, one function per function of `engine.js` and `rules.js` |
+| `acumen/desk/holdings.py`, `acumen/desk/source.py` | reading a holdings file (backup or CSV); reading the published data from a folder or the site, plain or sealed |
+| `acumen/desk/report.py` | `desk-report`: the measurements and the plain-text report |
+| `acumen/desk/sqlite_export.py`, `.github/workflows/desk-db.yml` | `desk-db`: the SQLite database and its encrypted copy; the workflow that builds it |
+| `tests/fixtures/desk_golden.json`, `web/test/desk-golden.mjs` | what the JavaScript engine computes, and the script that writes it |
 
-Run the tests with `python -m pytest tests/test_desk.py` and `cd web && npm test`.
+Run the tests with `python -m pytest tests/test_desk.py tests/test_desk_portfolio.py tests/test_desk_report.py tests/test_desk_db.py` and `cd web && npm test`.
 
 ## Privacy
 
-Holdings, cash, limits, price levels and the alert history are stored only in the browser. "Import, export" writes a JSON backup, and the My positions backup includes the Desk. Clearing the browser's site data deletes them, so download a backup now and then. The published site (public or passphrase-sealed) contains only the shared model.
+Holdings, cash, limits, price levels and the alert history are stored only in the browser. "Import, export" writes a JSON backup, and the My positions backup includes the Desk. Clearing the browser's site data deletes them, so download a backup now and then. The published site (public or passphrase-sealed) contains only the shared model. The Python commands read a holdings file only on the computer that runs them: no workflow is given holdings, and the database a workflow builds holds market data alone.
