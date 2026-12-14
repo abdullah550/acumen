@@ -1,0 +1,44 @@
+Acumen doctor, 2026-12-14 23:28 UTC
+user agent: AcumenPersonalAnalytics/1.0
+
+Pakistan Stock Exchange
+  ok    PSX data portal: request token                   1.6s  the front page carries a request token (43 characters), sent as X-Req-Id on every data request
+  FAIL  PSX data portal: share list                      7.9s  the portal's data routes do not answer on any known address
+  FAIL  PSX data portal: price history                   9.2s  ConnectionError: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+        -> history comes from Yahoo (.KA symbols) when it is up
+  WARN  PSX data portal: a past session                  1.6s  dps.psx.com.pk is being skipped for this run (6 failures in a row, last: ConnectionError: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+        -> daily bars are then built from the portal's price history only
+  WARN  PSX data portal: live market watch               0.0s  dps.psx.com.pk is being skipped for this run (6 failures in a row, last: ConnectionError: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+        -> the last close stands in for a live price
+  ok    TradingView: fundamentals                        0.2s  484 shares, 265 with a P/E
+  ok    Yahoo: fallback history                          0.1s  OGDC.KA: 256 daily bars, newest 2026-12-11, close 290.7
+
+Forex and metals
+  ok    Yahoo: forex prices                              0.6s  EURUSD=X: 21 daily bars, newest 2026-12-14, close 1.074
+  ok    Yahoo: USD/PKR                                   0.6s  USDPKR=X: 21 daily bars, newest 2026-12-14, close 276
+  WARN  Yahoo: USD/PKR against its crosses               1.8s  12 of 21 dollar-rupee closes differ from the crosses by more than 0.8% (largest 3.4%, on 2026-12-07): Yahoo has mixed a second quote level into its bars
+        -> dollar-rupee bars that stray are repaired from the crosses, when the crosses answer
+  ok    Yahoo: gold                                      1.2s  GC=F: 20 daily bars, newest 2026-12-14, close 3,682
+  ok    ECB daily fixings (Frankfurter)                  0.3s  15 daily fixings, newest 2026-12-11
+  ok    Daily rate snapshots (currency-api)              0.0s  snapshot for 2026-12-12: 340 currencies, including PKR
+
+Crypto
+  ok    CoinGecko: coin list and market caps             2.6s  250 coins (top: BTC); BTC dominance 53.9%
+  ok    Binance: daily candles                           1.4s  735 markets; BTCUSDT: 29 daily bars, newest 2026-12-13, close 4.76e+04
+  ok    OKX: daily candles                               0.4s  496 markets; BTC-USDT: 99 daily bars, newest 2026-12-13, close 4.76e+04
+  ok    Coinbase: daily candles                          0.4s  402 markets; BTC-USD: 29 daily bars, newest 2026-12-13, close 4.757e+04
+  ok    Kraken: daily candles                            1.2s  621 markets; XBTUSD: 29 daily bars, newest 2026-12-13, close 4.757e+04
+  ok    KuCoin: daily candles                            0.9s  814 markets; BTC-USDT: 29 daily bars, newest 2026-12-13, close 4.761e+04
+  ok    Fear and greed index                             0.1s  fear and greed index 6
+
+Macro context
+  ok    Yahoo: dollar index, yields, oil, gold, equities   3.7s  7 of 7 series
+  WARN  FRED: US rates and Pakistan policy rate         28.6s  no FRED series answered in time
+        -> the policy-rate table in config.yml is used
+  ok    IMF and World Bank: Pakistan inflation           0.1s  World Bank: Pakistan inflation 3.5% for 2025 (the IMF did not answer: HTTP 403)
+
+Verdict
+  Pakistan Stock Exchange    DEGRADED  the portal is down: Yahoo history is used, without highs and lows
+  Forex and metals           DEGRADED  Yahoo: USD/PKR against its crosses: dollar-rupee bars that stray are repaired from the crosses, when the crosses answer
+  Crypto                     OK
+  Macro context              DEGRADED  FRED: US rates and Pakistan policy rate: the policy-rate table in config.yml is used
