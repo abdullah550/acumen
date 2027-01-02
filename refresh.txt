@@ -1,0 +1,37 @@
+Fetching Forex
+  fx: 22 dollar-rupee bar(s) were repaired: Yahoo mixed a second quote level into them, so they were checked against the rupee's crosses with the dirham and the riyal, which are pegged to the dollar
+  fx: 40 pair(s) were extended with daily rate snapshots (no highs or lows) because Yahoo and the ECB were unavailable
+  fx: 2 pair(s) have no bars from the last few days: USDCNH, XAGUSD
+  fx: 51 instruments, 0 updated, 38s
+  macro: no data for DGS2, FEDFUNDS, T10Y2Y
+  macro: 7 series (0 from an earlier run), Pakistan inflation 3.55
+  fx: 51 instruments, 66,171 bars, 3 of 7 sources ok (failed: yahoo_fx, frankfurter, fred, imf_inflation) in 71s
+Fetching Crypto
+  crypto: left out 235 thin trading, 26 stablecoin or pegged token, 2 unusual ticker, 1 ticker already used by a larger coin
+  crypto: 6 coin(s) had no candle source
+  crypto: global market figures: api.coingecko.com is being skipped for this run (rate limited)
+  crypto: 230 instruments (0 already current), 199 updated, 31 stale, 6 without data, 72s
+  crypto: 230 instruments, 175,202 bars, 7 of 7 sources ok in 72s
+Fetching Pakistan Stock Exchange
+  psx: portal unavailable: no node of the portal served data (the front page could not be read for the request token (ReadTimeout: HTTPSConnectionPool(host='dps.psx.com.pk', port=443): Read timed out. (read timeout=30.0)))
+  psx: symbol list from the copy saved on 2027-01-01
+  psx: KSE100 from Yahoo: HTTP 404
+  psx: KSE100 could not be refreshed; using the stored history
+  psx: KMI30 could not be refreshed; using the stored history
+  psx: 14 stock(s) still have a one-day close-to-close move of more than 50% in their history: ZALR 2026-12-10 x0.267, AMTEX 2024-06-03 x2.79, KSTM 2024-06-03 x2.43, DMTM 2024-06-03 x2.27, PASL 2024-06-07 x2.14, CLCPS 2024-06-06 x2, GCILR 2026-12-30 x1.99, GSPM 2024-05-30 x1.93, GUSM 2024-05-30 x1.71, DWTM 2022-03-24 x1.62, FCSC 2024-09-13 x1.59, HIRAT 2024-04-30 x1.59 ...
+  psx: 517 instruments, history 100%, 5 portal requests, 240s
+  psx events: no node of the portal served data (the front page could not be read for the request token (ReadTimeout: HTTPSConnectionPool(host='dps.psx.com.pk', port=443): Read timed out. (read timeout=30.0))); showing the copy saved on 2027-01-02
+  psx: 517 instruments, 508,328 bars, 1 of 4 sources ok (failed: psx_portal, psx_yahoo, psx_events) in 401s
+Acumen build 2027-01-02T06:35:12Z (live)
+  psx: analysed 500 of 500 instruments
+  fx: analysed 49 of 49 instruments
+  crypto: analysed 222 of 222 instruments
+  calibration: psx/short=unvalidated(10983), psx/medium=unvalidated(6440), psx/long=unvalidated(1798), fx/short=calibrated(1638), fx/medium=calibrated(961), fx/long=calibrated(268), crypto/short=unvalidated(7003), crypto/medium=unvalidated(3210), crypto/long=unvalidated(939)
+  bargains: 2 listed (50%: 0, 35%: 0, 20%: 2), 19 cheap but failing a check, of 246 valued
+  ideas: 163 (0 actionable)
+  bargains record: 9 followed (9 open, 0 reached fair value), oldest 52 days
+  flows: 5 sectors entering, 3 leaving, 18 candidate shares; backtest verdict: not_shown
+  risk desk: 302 shares, 27 factors, median R2 0.19, model/realised vol 1.0
+  risk desk: 62 company events for the Radar (28 board, 1 bonus, 9 dividend, 19 results, 5 rights), announcements to 2027-01-02
+  wrote 783 files, 71.4 MB in 75s
+Done: 163 ideas (0 actionable), 783 files, 71.4 MB (not encrypted) in 75s -> site/data
